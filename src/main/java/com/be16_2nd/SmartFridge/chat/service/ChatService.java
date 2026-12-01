@@ -361,7 +361,20 @@ public class ChatService {
         if (!post.getCreator().getId().equals(currentMember().getId())) {
             throw new AccessDeniedException("방장만 공동구매를 완료할 수 있습니다.");
         }
+        // 이미 완료된 공동구매면 알림을 다시 보내지 않는다
+        if (post.getJoinStatus() == JoinStatus.CLOSE) {
+            return roomId;
+        }
         post.updateJoinStatus(JoinStatus.CLOSE);
+
+        // 방장을 제외한 참여자에게 종료 알림
+        UUID creatorId = post.getCreator().getId();
+        for (ChatParticipant participant : post.getChatRoom().getParticipants()) {
+            Member receiver = participant.getMember();
+            if (!receiver.getId().equals(creatorId)) {
+                notificationService.create(receiver, NotificationType.ROOM_CLOSED, post);
+            }
+        }
         return roomId;
     }
 
