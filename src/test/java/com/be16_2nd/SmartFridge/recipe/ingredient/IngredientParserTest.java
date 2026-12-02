@@ -144,6 +144,79 @@ class IngredientParserTest {
     }
 
     @Test
+    void 콜론_없이_붙은_구역_이름을_뗀다() {
+        // 실제 데이터 "해산물두부샌드", "묵은지가지말이", "고구마두부스테이크", "봄주먹밥", "현미톳주먹밥"
+        List<ParsedIngredient> result = IngredientParser.parse("""
+                재료 두부(80g), 새우(20g)
+                고기 삶는 재료 양파(15g), 월계수잎(2g)
+                스테이크재료 두부(200g), 고구마(130g)
+                두부강된장 참기름(10g), 다진 양파(14g)
+                주먹밥 데친 꼬막살(14g), 밥(100g)
+                콩나물무침 콩나물(50g)
+                단촛물 설탕(5g)
+                현미(100g), 밥 밑간 참기름(4g), 톳 무침양념 설탕(2g)""");
+
+        assertThat(result).extracting(ParsedIngredient::name).containsExactly(
+                "두부", "새우", "양파", "월계수잎", "두부", "고구마", "참기름", "양파", "꼬막살", "밥",
+                "콩나물", "설탕", "현미", "참기름", "설탕");
+        assertThat(result.get(0).amount()).isEqualTo("80g");
+    }
+
+    @Test
+    void 두_낱말_재료_이름은_구역_이름으로_보지_않는다() {
+        List<ParsedIngredient> result = IngredientParser.parse("에멘탈 치즈(20g), 토마토 소스(50g), 노란 파프리카(10g)");
+
+        assertThat(result).extracting(ParsedIngredient::name).containsExactly("에멘탈 치즈", "토마토 소스", "노란 파프리카");
+    }
+
+    @Test
+    void 꺾쇠_라벨과_HTML_태그를_처리한다() {
+        // 실제 데이터 "살레마이슈", "나스와 샐러드"
+        List<ParsedIngredient> result = IngredientParser.parse("""
+                주재료 > 바나나 60g, 양파 24g
+                토 핑 > 방울토마토 36g
+                크림치즈 > 우유 875ml, 소금 1g, 초코크림 > 아몬드가루 85g
+                캔참치 20g<strong>[드래싱]</strong> 올리브오일 2g""");
+
+        assertThat(result).extracting(ParsedIngredient::name).containsExactly(
+                "바나나", "양파", "방울토마토", "우유", "소금", "아몬드가루", "캔참치", "올리브오일");
+    }
+
+    @Test
+    void 붙여_쓴_손질_크기_표현과_번호를_뗀다() {
+        List<ParsedIngredient> result = IngredientParser.parse(
+                "두부작은것 40g, 당근다진것 10g, 돼지고기갈은것 10g, 무청시래기 불린 것 50g, "
+                        + "다진당근 14g, 소금① 3g, 두유② 25ml, 깐밤 2개");
+
+        assertThat(result).extracting(ParsedIngredient::name).containsExactly(
+                "두부", "당근", "돼지고기", "무청시래기", "당근", "소금", "두유", "깐밤");
+    }
+
+    @Test
+    void 분량_괄호_뒤에_쉼표가_빠지면_나눈다() {
+        // 실제 데이터 "소불고기" (원본에 쉼표가 빠져 있다)
+        List<ParsedIngredient> result = IngredientParser.parse(
+                "•필수 재료 : 소불고기(120g), 배(20g), 정종(5g) 양배추(10g), 두부(부침용) 100g");
+
+        assertThat(result).containsExactly(
+                new ParsedIngredient("소불고기", "120g"),
+                new ParsedIngredient("배", "20g"),
+                new ParsedIngredient("정종", "5g"),
+                new ParsedIngredient("양배추", "10g"),
+                new ParsedIngredient("두부", "100g"));
+    }
+
+    @Test
+    void 대안_표기와_덧붙인_말을_정리한다() {
+        List<ParsedIngredient> result = IngredientParser.parse(
+                "부추또는실파 10g, 상추/로메인 20g, 설탕 기호에 따라, 물 필요량, 민트 장식용 1g, 검정깨묵 각 50g, \"배추 100g");
+
+        assertThat(result).extracting(ParsedIngredient::name)
+                .containsExactly("부추", "상추", "설탕", "물", "민트", "검정깨묵", "배추");
+        assertThat(result.get(2).amount()).isEqualTo("기호에 따라");
+    }
+
+    @Test
     void 분량이_없으면_분량은_null() {
         List<ParsedIngredient> result = IngredientParser.parse("소금, 후추");
 
