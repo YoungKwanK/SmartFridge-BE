@@ -14,6 +14,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -103,6 +104,33 @@ class RecipeImporterIntegrationTest {
                 .count();
         assertThat(recipesUsingEgg).isEqualTo(2);
         assertThat(ingredientRepository.findAllByNameIn(List.of("계란"))).hasSize(1);
+    }
+
+    @Test
+    void 저장된_재료_문자열로_다시_나누고_쓰지_않는_재료를_지운다() {
+        importer.importPage(List.of(row(SEQ_A, "두부샌드", "재료 두부(80g), 새우(20g)", "1. 만든다.")));
+        flushAndClear();
+        // 예전 파서가 잘못 나눠 둔 상태를 흉내 낸다: "재료두부"라는 재료가 레시피에 붙어 있다
+        Ingredient wrong = ingredientRepository.save(Ingredient.builder().name("재료두부테스트").pantry(false).build());
+        Recipe recipe = recipeRepository.findBySourceId(SEQ_A).orElseThrow();
+        LinkedHashMap<Ingredient, String> broken = new LinkedHashMap<>();
+        broken.put(wrong, "80g");
+        recipe.replaceIngredients(broken);
+        flushAndClear();
+
+        int page = 0;
+        RecipeImporter.ReparseResult result;
+        do {
+            result = importer.reparsePage(page++, 500);
+        } while (result.hasNext());
+        flushAndClear();
+        int deleted = importer.deleteUnusedIngredients();
+
+        assertThat(deleted).isPositive();
+        assertThat(ingredientRepository.findAllByNameIn(List.of("재료두부테스트"))).isEmpty();
+        assertThat(recipeRepository.findBySourceId(SEQ_A).orElseThrow().getIngredients())
+                .extracting(ri -> ri.getIngredient().getName(), RecipeIngredient::getAmount)
+                .containsExactlyInAnyOrder(tuple("두부", "80g"), tuple("새우", "20g"));
     }
 
     private Ingredient ingredient(String name) {

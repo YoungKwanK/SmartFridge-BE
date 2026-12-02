@@ -19,26 +19,53 @@ import java.util.regex.Pattern;
  * - "다진 ", "채 썬 " 같은 손질 방법은 떼어낸다 (별칭은 {@link IngredientDictionary} 가 맡는다)
  * - "양념장 :" 같은 라벨은 재료 단위로 뗀다. 줄 중간의 "[소스소개]" 태그는 구분자, "&lt;br /&gt;"는 줄바꿈으로 본다
  * - "감자(400g)"처럼 분량이 괄호 안에만 있으면 괄호를 벗겨 분량으로 쓴다
+ * - "주재료 &gt; 바나나 60g"의 "&gt;"도 콜론처럼 라벨로 보고, "&lt;strong&gt;" 같은 HTML 태그는 구분자로 본다
+ * - "재료 두부(80g)", "밥 밑간 참기름(4g)"처럼 콜론 없이 붙은 구역 이름을 뗀다
+ * - "정종(5g) 양배추(10g)"처럼 분량 괄호 뒤에 쉼표가 빠졌으면 나눈다
+ * - "당근다진것", "두부작은것"처럼 붙여 쓴 손질·크기 표현과 "소금①" 같은 번호를 뗀다
+ * - "부추또는실파", "상추/로메인"은 앞의 것만, "설탕 기호에 따라", "민트 장식용"은 재료 이름만 남긴다
  */
 public final class IngredientParser {
 
     // 분량이 시작되는 지점: 숫자, 분수 기호, 정해진 분량 표현
     private static final Pattern AMOUNT_START =
-            Pattern.compile("\\d|[½⅓⅔¼¾⅛]|약간|적당량|적당히|조금|소량|한\\s?줌|한\\s?꼬집");
+            Pattern.compile("\\d|[½⅓⅔¼¾⅛]|약간|적당량|적당히|조금|소량|필요량|기호에\\s?따라|한\\s?줌|한\\s?꼬집");
     private static final Pattern LEADING_BRACKETS = Pattern.compile("^(\\s*\\[[^\\]]*\\])+");
     private static final Pattern LEADING_BULLETS = Pattern.compile("^[\\s·●•○◎▶■□◆◇※*\\-]+");
     private static final Pattern PARENTHESES = Pattern.compile("\\([^)]*\\)?");
     // 줄 중간의 "[소스소개]", 닫히지 않은 "[소스소개 단촛물 :" 의 여는 괄호
     private static final Pattern MID_BRACKET = Pattern.compile("\\[[^\\]]*\\]|\\[");
     private static final Pattern HTML_LINE_BREAK = Pattern.compile("<br\\s*/?>", Pattern.CASE_INSENSITIVE);
+    // "<strong>[드레싱]</strong>" 같은 나머지 태그 (라벨로 쓰이는 "주재료 > 바나나"의 '>'와 헷갈리지 않게 태그 모양만)
+    private static final Pattern HTML_TAG = Pattern.compile("</?[a-zA-Z][^<>]*>");
+    // "소금①" 같은 번호와 원본에 섞인 따옴표
+    private static final Pattern NOISE = Pattern.compile("[①-⑳\"'“”‘’]");
+    // "부추또는실파", "상추/로메인" → 앞의 것
+    private static final Pattern ALTERNATIVE = Pattern.compile("\\s*(또는|/).*$");
+    // "검정깨묵 각각", "민트 장식용"의 뒷말
+    private static final Pattern TRAILING_NOTE = Pattern.compile("\\s*(각각|장식용|장식)$|\\s각$");
+    // 이름 뒤에 붙여 쓴 손질·크기 표현: "당근다진것", "두부작은것", "물미지근한것"
+    // "무청시래기 불린 것"처럼 띄어 쓴 것도
+    private static final Pattern TRAILING_STATE = Pattern.compile(
+            "\\s?(곱게|굵게|잘게|얇게|작게|송송)?\\s?(다진|갈은|간|채썬|채친|썬|자른|불린|마른|말린|작은|큰|중간|가는|갠|삶은|데친|볶은|구운|찐|으깬|찢은|부순|미지근한)\\s?것$");
+    // 띄어 쓰지 않은 손질 방법: "다진당근" → "당근" (남는 이름이 두 글자 이상일 때만: "깐밤"은 그대로)
+    private static final Pattern GLUED_MODIFIER = Pattern.compile(
+            "^(다진|갈은|불린|삶은|데친|으깬|깐|채썬|송송썬|어슷썬|납작썬|편썬)(\\S{2,})$");
+    /*
+     * 구역 이름이 이 말로 끝난다: "재료", "스테이크재료", "반죽양념", "레몬소스", "완두콩드레싱", "콩나물무침", "밑간",
+     * "단촛물", "조림장", "두부강된장". 세 글자 이상이고 '장'으로 끝나는 것도 구역 이름으로 본다 (간장·된장·쌈장은 두 글자)
+     */
+    private static final Pattern SECTION_LABEL = Pattern.compile(
+            ".*(재료|양념|소스|드레싱|육수|반죽|토핑|고명|밑간|무침|촛물|초물|새알심)|..+장");
 
     static final int MAX_NAME_LENGTH = 30;
     static final int MAX_AMOUNT_LENGTH = 100;
 
     // 이름 앞에 붙는 손질 방법 (뒤에 띄어쓰기가 있을 때만 뗀다: "다진 마늘" → "마늘", "다진마늘"은 사전 별칭으로)
     private static final List<String> MODIFIERS = List.of(
-            "곱게 다진", "굵게 다진", "다진", "채 썬", "채썬", "얇게 썬", "썬", "삶은", "데친", "불린", "손질한", "손질된",
-            "볶은", "구운", "말린", "냉동", "깐", "곱게 간", "간", "찐", "으깬", "잘게 찢은", "찢은");
+            "곱게 다진", "굵게 다진", "다진", "갈은", "채 썬", "채썬", "얇게 썬", "썬", "삶은", "데친", "불린", "손질한", "손질된",
+            "볶은", "구운", "말린", "마른", "냉동", "깐", "곱게 간", "간", "찐", "으깬", "잘게 찢은", "찢은",
+            "송송 썬", "송송썬", "어슷 썬", "어슷썬", "납작 썬", "납작썬", "편 썬", "편썬", "데쳐서 다진", "녹인", "부순");
 
     private IngredientParser() {
     }
@@ -48,7 +75,9 @@ public final class IngredientParser {
         if (text == null || text.isBlank()) {
             return result;
         }
-        for (String rawLine : HTML_LINE_BREAK.matcher(text).replaceAll("\n").split("\\R")) {
+        String normalized = HTML_LINE_BREAK.matcher(text).replaceAll("\n");
+        normalized = HTML_TAG.matcher(normalized).replaceAll(",");
+        for (String rawLine : normalized.split("\\R")) {
             // 줄 중간의 "[소스소개]" 같은 태그는 앞뒤 재료를 나누는 구분자로 본다
             String line = MID_BRACKET.matcher(stripLineHead(rawLine)).replaceAll(",").strip();
             if (line.isEmpty() || isTitle(line)) {
@@ -126,15 +155,55 @@ public final class IngredientParser {
         }
         // "두부(부침용) 100g" → "두부", "돼지고기(앞다리살 100g)" → "돼지고기"
         String name = PARENTHESES.matcher(namePart).replaceAll(" ");
-        name = stripModifiers(name.replaceAll("\\s+", " ").strip());
+        name = NOISE.matcher(name).replaceAll(" ");
+        name = stripTrailingState(name.replaceAll("\\s+", " ").strip());
+        name = stripSectionLabel(cutAtModifier(name));
+        name = stripModifiers(name);
+        name = GLUED_MODIFIER.matcher(name).replaceFirst("$2");
+        name = ALTERNATIVE.matcher(name).replaceFirst("");
+        name = TRAILING_NOTE.matcher(name).replaceFirst("").strip();
         // 원본 오타로 여러 재료가 한 덩어리가 된 경우: 이름이 이렇게 길면 재료가 아니므로 버린다
-        if (name.isEmpty() || name.length() > MAX_NAME_LENGTH) {
+        // "재료 1인분 ..."처럼 구역 이름만 남은 것도 재료가 아니다
+        if (name.isEmpty() || name.length() > MAX_NAME_LENGTH || name.equals("재료")) {
             return null;
         }
         if (amount != null && amount.length() > MAX_AMOUNT_LENGTH) {
             amount = amount.substring(0, MAX_AMOUNT_LENGTH).strip();   // 화면 표시용이라 잘라도 된다 (DB 컬럼 100자)
         }
         return new ParsedIngredient(name, amount == null || amount.isEmpty() ? null : amount);
+    }
+
+    /**
+     * 콜론 없이 붙은 구역 이름을 뗀다. 마지막 낱말은 재료 이름이므로 그 앞 낱말만 본다.
+     * "재료 두부" → "두부", "고기 삶는 재료 양파" → "양파", "밥 밑간 참기름" → "참기름" ("에멘탈 치즈", "토마토 소스"는 그대로)
+     */
+    private static String stripSectionLabel(String name) {
+        String[] tokens = name.split(" ");
+        for (int i = tokens.length - 2; i >= 0; i--) {
+            if (SECTION_LABEL.matcher(tokens[i]).matches()) {
+                return String.join(" ", Arrays.copyOfRange(tokens, i + 1, tokens.length));
+            }
+        }
+        return name;
+    }
+
+    // "주먹밥 데친 꼬막살"처럼 손질 방법이 이름 중간에 오면 그 앞은 구역 이름이다 → "데친 꼬막살"
+    private static String cutAtModifier(String name) {
+        for (String modifier : MODIFIERS) {
+            int at = name.indexOf(" " + modifier + " ");
+            if (at > 0) {
+                return name.substring(at + 1);
+            }
+        }
+        return name;
+    }
+
+    private static String stripTrailingState(String name) {
+        Matcher m = TRAILING_STATE.matcher(name);
+        if (m.find() && m.start() > 0) {
+            return name.substring(0, m.start()).strip();
+        }
+        return name;
     }
 
     private static String stripModifiers(String name) {
@@ -157,14 +226,14 @@ public final class IngredientParser {
         return LEADING_BULLETS.matcher(result).replaceFirst("").strip();
     }
 
-    // 괄호 안의 콜론("비율(1:2)")은 라벨이 아니다
+    // 괄호 안의 콜론("비율(1:2)")은 라벨이 아니다. "주재료 > 바나나"의 '>'도 라벨로 본다
     private static int indexOfColonOutsideParentheses(String text) {
         int depth = 0;
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
             if (c == '(') depth++;
             if (c == ')' && depth > 0) depth--;
-            if ((c == ':' || c == '：') && depth == 0) {
+            if ((c == ':' || c == '：' || c == '>' || c == '＞') && depth == 0) {
                 return i;
             }
         }
@@ -201,19 +270,34 @@ public final class IngredientParser {
         }
         List<String> items = new ArrayList<>();
         int depth = 0;
+        boolean amountInParentheses = false;
         StringBuilder current = new StringBuilder();
-        for (char c : line.toCharArray()) {
-            if (c == '(') depth++;
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (c == '(' && depth++ == 0) amountInParentheses = false;
+            if (depth > 0 && Character.isDigit(c)) amountInParentheses = true;
             if (c == ')' && depth > 0) depth--;
             if (c == ',' && depth == 0) {
                 items.add(current.toString());
                 current.setLength(0);
-            } else {
-                current.append(c);
+                continue;
+            }
+            current.append(c);
+            // "정종(5g) 양배추(10g)": 분량 괄호 뒤에 쉼표 없이 다음 재료 이름이 오면 나눈다 ("두부(부침용) 100g"은 그대로)
+            if (c == ')' && depth == 0 && amountInParentheses && startsNextName(line, i + 1)) {
+                items.add(current.toString());
+                current.setLength(0);
             }
         }
         items.add(current.toString());
         return items;
+    }
+
+    // 띄어쓰기 뒤에 글자(숫자·기호가 아닌)가 온다
+    private static boolean startsNextName(String line, int from) {
+        int i = from;
+        while (i < line.length() && line.charAt(i) == ' ') i++;
+        return i > from && i < line.length() && Character.isLetter(line.charAt(i));
     }
 
     /**

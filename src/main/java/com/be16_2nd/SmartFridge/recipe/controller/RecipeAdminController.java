@@ -28,4 +28,15 @@ public class RecipeAdminController {
                         .status_message("레시피 적재 완료")
                         .build(), HttpStatus.OK);
     }
+
+    // 저장된 재료 문자열로 레시피 재료를 다시 나눈다 (파서·재료 사전을 고친 뒤, 원본을 다시 받지 않고 반영)
+    @PostMapping("/reparse-ingredients")
+    public ResponseEntity<?> reparseIngredients() {
+        return new ResponseEntity<>(
+                CommonDto.builder()
+                        .result(recipeImportService.reparseAll())
+                        .status_code(HttpStatus.OK.value())
+                        .status_message("레시피 재료 다시 나누기 완료")
+                        .build(), HttpStatus.OK);
+    }
 }

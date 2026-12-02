@@ -1,6 +1,7 @@
 package com.be16_2nd.SmartFridge.recipe.service;
 
 import com.be16_2nd.SmartFridge.recipe.dto.RecipeImportResDto;
+import com.be16_2nd.SmartFridge.recipe.dto.RecipeReparseResDto;
 import com.be16_2nd.SmartFridge.recipe.source.RecipeSourceClient;
 import com.be16_2nd.SmartFridge.recipe.source.RecipeSourceClient.RecipeSourcePage;
 import com.be16_2nd.SmartFridge.recipe.source.RecipeSourceException;
@@ -100,6 +101,33 @@ class RecipeImportServiceTest {
         });
 
         assertThat(service.importAll().created()).isEqualTo(1);
+    }
+
+    @Test
+    void 저장된_레시피를_묶음마다_다시_나누고_마지막에_안_쓰는_재료를_지운다() {
+        RecipeImportService service = service("real-key");
+        when(importer.reparsePage(0, 100)).thenReturn(new RecipeImporter.ReparseResult(100, true, List.of("알룰로스")));
+        when(importer.reparsePage(1, 100)).thenReturn(new RecipeImporter.ReparseResult(56, false, List.of("알룰로스")));
+        when(importer.deleteUnusedIngredients()).thenReturn(491);
+
+        RecipeReparseResDto result = service.reparseAll();
+
+        assertThat(result.recipeCount()).isEqualTo(156);
+        assertThat(result.deletedIngredients()).isEqualTo(491);
+        assertThat(result.unknownIngredients())
+                .containsExactly(new RecipeImportResDto.UnknownIngredient("알룰로스", 2));
+        verify(importer, never()).reparsePage(2, 100);
+    }
+
+    @Test
+    void 적재가_끝나면_안_쓰는_재료를_지운다() {
+        RecipeImportService service = service("sample");
+        when(client.fetch(1, 100)).thenReturn(page(1, "1"));
+        when(importer.importPage(anyList())).thenReturn(new RecipeImporter.PageResult(1, 0, List.of()));
+
+        service.importAll();
+
+        verify(importer).deleteUnusedIngredients();
     }
 
     private RecipeImportService service(String apiKey) {

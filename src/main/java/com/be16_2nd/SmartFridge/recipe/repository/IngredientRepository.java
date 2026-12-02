@@ -3,6 +3,7 @@ package com.be16_2nd.SmartFridge.recipe.repository;
 import com.be16_2nd.SmartFridge.recipe.domain.Ingredient;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -24,4 +25,12 @@ public interface IngredientRepository extends JpaRepository<Ingredient, Long> {
             order by length(i.name) asc, i.name asc
             """)
     List<Ingredient> searchByName(@Param("keyword") String keyword, Limit limit);
+
+    // 어느 레시피도 쓰지 않는 재료를 지운다
+    @Modifying(clearAutomatically = true)
+    @Query("""
+            delete from Ingredient i
+            where not exists (select 1 from RecipeIngredient ri where ri.ingredient = i)
+            """)
+    int deleteUnused();
 }

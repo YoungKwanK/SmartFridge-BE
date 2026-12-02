@@ -16,6 +16,9 @@ public interface RecipeRepository extends JpaRepository<Recipe, Long> {
 
     Optional<Recipe> findBySourceId(Long sourceId);
 
+    // 전체 레시피를 묶음으로 나눠 읽을 때 (전체 건수를 세지 않는다)
+    Slice<Recipe> findAllBy(Pageable pageable);
+
     /**
      * 이름에 검색어가 들어간 레시피. 띄어쓰기는 무시한다 ("김치 찌개"로 "김치찌개"를 찾는다).
      * 이름이 짧을수록 검색어에 가까운 레시피라서 앞에 둔다.

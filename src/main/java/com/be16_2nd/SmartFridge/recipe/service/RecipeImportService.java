@@ -1,6 +1,7 @@
 package com.be16_2nd.SmartFridge.recipe.service;
 
 import com.be16_2nd.SmartFridge.recipe.dto.RecipeImportResDto;
+import com.be16_2nd.SmartFridge.recipe.dto.RecipeReparseResDto;
 import com.be16_2nd.SmartFridge.recipe.source.RecipeSourceClient;
 import com.be16_2nd.SmartFridge.recipe.source.RecipeSourceProperties;
 import com.be16_2nd.SmartFridge.recipe.source.RecipeSourceRow;
@@ -45,6 +46,32 @@ public class RecipeImportService {
         }
     }
 
+    /**
+     * 저장된 재료 문자열로 모든 레시피의 재료를 다시 나누고, 어느 레시피도 쓰지 않게 된 재료를 지운다.
+     * 파서나 재료 사전을 고친 뒤 원본을 다시 받지 않고 반영할 때 쓴다.
+     */
+    public RecipeReparseResDto reparseAll() {
+        if (!running.compareAndSet(false, true)) {
+            throw new RecipeImportInProgressException();
+        }
+        try {
+            int recipeCount = 0;
+            List<String> unknownNames = new ArrayList<>();
+            RecipeImporter.ReparseResult result;
+            int page = 0;
+            do {
+                result = importer.reparsePage(page++, properties.pageSize());
+                recipeCount += result.recipeCount();
+                unknownNames.addAll(result.unknownNames());
+            } while (result.hasNext());
+            int deleted = importer.deleteUnusedIngredients();
+            log.info("레시피 재료 다시 나누기 완료 recipes={} deletedIngredients={}", recipeCount, deleted);
+            return new RecipeReparseResDto(recipeCount, deleted, topUnknown(unknownNames));
+        } finally {
+            running.set(false);
+        }
+    }
+
     private RecipeImportResDto doImport() {
         int pageSize = properties.pageSize();
         boolean sampleKey = properties.isSampleKey();
@@ -71,8 +98,10 @@ public class RecipeImportService {
             }
         }
 
-        log.info("레시피 적재 완료 total={} created={} updated={} failed={}",
-                total, tally.created, tally.updated, tally.failedRanges);
+        // 다시 받은 레시피가 예전과 다르게 나뉘었으면 아무도 쓰지 않는 재료가 남으므로 지운다
+        int deleted = importer.deleteUnusedIngredients();
+        log.info("레시피 적재 완료 total={} created={} updated={} failed={} deletedIngredients={}",
+                total, tally.created, tally.updated, tally.failedRanges, deleted);
         return new RecipeImportResDto(total, tally.created, tally.updated, tally.failedRanges,
                 topUnknown(tally.unknownNames), sampleKey);
     }
