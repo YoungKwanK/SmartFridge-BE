@@ -36,7 +36,7 @@ public record RecipeSourceRow(
         for (int i = 1; i <= MAX_STEPS; i++) {
             String description = cleanStep(row.get(String.format("MANUAL%02d", i)));
             if (description != null) {
-                steps.add(new Recipe.StepContent(description, blankToNull(row.get(String.format("MANUAL_IMG%02d", i)))));
+                steps.add(new Recipe.StepContent(description, imageUrl(row.get(String.format("MANUAL_IMG%02d", i)))));
             }
         }
         return new RecipeSourceRow(
@@ -45,8 +45,8 @@ public record RecipeSourceRow(
                 blankToNull(row.get("RCP_PAT2")),
                 blankToNull(row.get("RCP_WAY2")),
                 blankToNull(row.get("RCP_PARTS_DTLS")),
-                blankToNull(row.get("ATT_FILE_NO_MAIN")),
-                blankToNull(row.get("ATT_FILE_NO_MK")),
+                imageUrl(row.get("ATT_FILE_NO_MAIN")),
+                imageUrl(row.get("ATT_FILE_NO_MK")),
                 parseCalories(row.get("INFO_ENG")),
                 blankToNull(row.get("RCP_NA_TIP")),
                 steps);
@@ -89,6 +89,18 @@ public record RecipeSourceRow(
         } catch (NumberFormatException e) {
             return null;
         }
+    }
+
+    // 원본 이미지 주소는 대부분 http라 https 화면(운영 웹·앱)에서 Mixed Content로 막힌다.
+    // 식품안전나라는 같은 경로를 https로도 주므로 https로 바꿔 저장한다
+    private static final String SOURCE_IMAGE_HTTP = "http://www.foodsafetykorea.go.kr/";
+
+    private static String imageUrl(String value) {
+        String url = blankToNull(value);
+        if (url != null && url.startsWith(SOURCE_IMAGE_HTTP)) {
+            return "https://" + url.substring("http://".length());
+        }
+        return url;
     }
 
     private static String blankToNull(String value) {
