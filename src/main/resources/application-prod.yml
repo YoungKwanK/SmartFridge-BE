@@ -32,6 +32,9 @@ spring:
       max-file-size: 1000MB
       max-request-size: 1000MB
 app:
+  # CORS·WebSocket 허용 origin (쉼표로 구분). https://localhost는 Capacitor 안드로이드 앱
+  cors:
+    allowed-origins: https://www.smartfridge.cloud,https://localhost
   admin:
     name: ${ADMIN_NAME}
     email: ${ADMIN_EMAIL}
