@@ -1,18 +1,22 @@
 server:
   port: 8080
+  # 종료 신호를 받으면 처리 중인 요청을 끝낸 뒤 내려간다
+  shutdown: graceful
 
 spring:
   config:
     activate:
       on-profile: prod
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
   redis:
     host: redis-service
     port: 6379
   rabbitmq:
     host: rabbitmq-service
     port: 5672
-    username: guest
-    password: guest
+    username: ${RABBITMQ_USER}
+    password: ${RABBITMQ_PW}
     virtual-host: /
   datasource:
     driver-class-name: org.mariadb.jdbc.Driver
@@ -34,7 +38,9 @@ spring:
 app:
   # CORS·WebSocket 허용 origin (쉼표로 구분). https://localhost는 Capacitor 안드로이드 앱
   cors:
-    allowed-origins: https://www.smartfridge.cloud,https://localhost
+    allowed-origins: https://www.smart-fridge.cloud,https://localhost
+  # 냉장고 초대 링크 앞부분 (프론트 주소 + /invite)
+  invite-base-url: ${INVITE_BASE_URL}
   admin:
     name: ${ADMIN_NAME}
     email: ${ADMIN_EMAIL}
@@ -74,12 +80,23 @@ oauth:
   google:
     client-id: ${GOOGLE_ID}
     client-secret: ${GOOGLE_PW}
-    redirect-uri: https://www.smartfridge.cloud/oauth/google/redirect
+    redirect-uri: https://www.smart-fridge.cloud/oauth/google/redirect
   kakao:
     client-id: ${KAKAO_ID}
-    redirect-uri: https://www.smartfridge.cloud/oauth/kakao/redirect
+    redirect-uri: https://www.smart-fridge.cloud/oauth/kakao/redirect
     app-redirect-uri: https://localhost/oauth/kakao/redirect
   naver:
     client-id: ${NAVER_ID}
     client-secret: ${NAVER_PW}
-    redirect-uri: https://www.smartfridge.cloud/oauth/naver/redirect
+    redirect-uri: https://www.smart-fridge.cloud/oauth/naver/redirect
+
+# Kubernetes 프로브용 헬스 체크. health 외의 actuator 엔드포인트는 노출하지 않는다
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true

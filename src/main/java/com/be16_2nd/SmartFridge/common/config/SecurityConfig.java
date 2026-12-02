@@ -29,7 +29,7 @@ public class SecurityConfig {
     private final JwtAuthenticationHandler jwtAuthenticationHandler;
     private final JwtAuthorizationHandler jwtAuthorizationHandler;
 
-    // 웹(www.smartfridge.cloud, localhost:3000)과 Capacitor 앱(https://localhost) origin. profile yml에서 관리
+    // 웹(www.smart-fridge.cloud, localhost:3000)과 Capacitor 앱(https://localhost) origin. profile yml에서 관리
     @Value("${app.cors.allowed-origins}")
     private String[] allowedOrigins;
 
@@ -45,7 +45,7 @@ public class SecurityConfig {
                         e.authenticationEntryPoint(jwtAuthenticationHandler) // 401의 경우
                                 .accessDeniedHandler(jwtAuthorizationHandler) // 403의 경우
                 )
-                .authorizeHttpRequests(a->a.requestMatchers("/member/doLogin", "/member/google/doLogin", "/member/kakao/doLogin", "/member/naver/doLogin", "/connect/chat/**","/api/enums","/member/refresh-at", "/health").permitAll().anyRequest().authenticated())
+                .authorizeHttpRequests(a->a.requestMatchers("/member/doLogin", "/member/google/doLogin", "/member/kakao/doLogin", "/member/naver/doLogin", "/connect/chat/**","/api/enums","/member/refresh-at", "/health", "/actuator/health/**").permitAll().anyRequest().authenticated())
 //                oauth로그인이 성공했을 경우 실행할 클래스 정의
 //                .oauth2Login(o->o.successHandler(googleOauth2LoginSuccess))
                 .build();
