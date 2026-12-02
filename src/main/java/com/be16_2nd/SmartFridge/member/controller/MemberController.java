@@ -60,7 +60,7 @@ public class MemberController {
     //    kakao로그인 메서드
     @PostMapping("/kakao/doLogin")
     public ResponseEntity<?> kakaoLogin(@RequestBody RedirectDto redirectDto){
-        AccessTokenDto accessTokenDto = kakaoService.getAccessToken(redirectDto.getCode());
+        AccessTokenDto accessTokenDto = kakaoService.getAccessToken(redirectDto.getCode(), redirectDto.getRedirectUri());
         KakaoProfileDto profile = kakaoService.getKakaoProfile(accessTokenDto.getAccess_token());
         KakaoProfileDto.KakaoAccount account = profile.getKakao_account();
         KakaoProfileDto.Profile kakaoProfile = account != null ? account.getProfile() : null;

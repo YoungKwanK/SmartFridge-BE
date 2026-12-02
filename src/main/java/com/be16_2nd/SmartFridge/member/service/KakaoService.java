@@ -20,13 +20,26 @@ public class KakaoService {
     @Value("${oauth.kakao.redirect-uri}")
     private String kakaoRedirectUri;
 
-    public AccessTokenDto getAccessToken(String code){
+    // Capacitor 앱(https://localhost)에서 로그인할 때 돌아오는 주소
+    @Value("${oauth.kakao.app-redirect-uri}")
+    private String kakaoAppRedirectUri;
+
+    // 토큰 교환의 redirect_uri는 인가 요청 때와 같아야 한다.
+    // 클라이언트가 보낸 값은 등록된 웹/앱 주소일 때만 쓰고, 그 밖에는 웹 주소로 처리한다
+    String resolveRedirectUri(String requested){
+        if (requested != null && requested.equals(kakaoAppRedirectUri)) {
+            return kakaoAppRedirectUri;
+        }
+        return kakaoRedirectUri;
+    }
+
+    public AccessTokenDto getAccessToken(String code, String requestedRedirectUri){
         RestClient restClient = RestClient.create();
 
         MultiValueMap<String, String> params = new LinkedMultiValueMap<>();
         params.add("code", code);
         params.add("client_id", kakaoClientId);
-        params.add("redirect_uri", kakaoRedirectUri);
+        params.add("redirect_uri", resolveRedirectUri(requestedRedirectUri));
         params.add("grant_type", "authorization_code");
 
         ResponseEntity<AccessTokenDto> response = restClient.post()
