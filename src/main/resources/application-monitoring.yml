@@ -1,0 +1,32 @@
+# 로컬 모니터링 프로필 (Prometheus·Loki·Grafana 와 함께 쓴다)
+# 실행: Active profiles 에 local,monitoring  /  ./gradlew bootRun --args='--spring.profiles.active=local,monitoring'
+# 인프라와 대시보드: monitoring/README.md
+spring:
+  config:
+    activate:
+      on-profile: monitoring
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  metrics:
+    tags:
+      application: smartfridge
+    distribution:
+      # API 응답시간 p95·p99 를 Prometheus 에서 계산할 수 있게 히스토그램 버킷을 노출한다
+      percentiles-histogram:
+        http.server.requests: true
+
+logging:
+  # 콘솔은 기존 형식 그대로, 파일만 JSON(logstash 형식)으로 남긴다. Alloy 가 이 파일을 읽어 Loki 로 보낸다
+  file:
+    name: logs/smartfridge.log
+  structured:
+    format:
+      file: logstash
+  logback:
+    rollingpolicy:
+      max-file-size: 50MB
+      max-history: 3
