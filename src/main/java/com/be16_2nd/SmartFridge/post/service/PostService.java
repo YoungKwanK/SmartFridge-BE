@@ -236,9 +236,9 @@ public class PostService {
         Page<Post> postList = postRepository.findAll(finalSpec, sortedPageable);
         Map<Long, PurchasePost> purchaseByPostId = findPurchasesOf(postList.getContent());
         Map<Long, String> thumbnailByPostId = findThumbnailsOf(postList.getContent());
+        Map<Long, Long> viewCountByPostId = postStatsService.getViewCounts(postList.map(Post::getId).getContent());
         return postList.map(post -> {
-            Long viewCount = postStatsService.getViewCount(post.getId());
-            PostResDto postResDto = PostResDto.fromEntity(post, viewCount);
+            PostResDto postResDto = PostResDto.fromEntity(post, viewCountByPostId.getOrDefault(post.getId(), 0L));
             postResDto.setThumbnailUrl(thumbnailByPostId.get(post.getId()));
             PurchasePost purchasePost = purchaseByPostId.get(post.getId());
             if (purchasePost != null) {

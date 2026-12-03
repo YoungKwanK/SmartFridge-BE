@@ -26,6 +26,16 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     // Redis에 조회수가 없을 때 DB에 쌓인 값으로 다시 채운다
     @Query("SELECT p.viewCount FROM Post p WHERE p.id = :id")
     Optional<Integer> findViewCountById(@Param("id") Long id);
+
+    // 목록용: 여러 글의 조회수를 한 번에 읽는다 (글마다 따로 조회하지 않게)
+    @Query("SELECT p.id AS postId, p.viewCount AS viewCount FROM Post p WHERE p.id IN :ids")
+    List<PostViewCount> findViewCountsByIds(@Param("ids") List<Long> ids);
+
+    interface PostViewCount {
+        Long getPostId();
+        Integer getViewCount();
+    }
+
     void deleteAllByFridgeAndMember(Fridge fridge, Member member);
 
     List<Post> findAllByMemberId(UUID id);
