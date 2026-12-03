@@ -1,0 +1,80 @@
+# GitHub Actions 테스트용 프로필 (SPRING_PROFILES_ACTIVE=ci)
+# 워크플로가 띄우는 임시 컨테이너에만 쓰는 가짜 값이다. 실제 비밀값을 넣지 않는다
+spring:
+  config:
+    activate:
+      on-profile: ci
+  redis:
+    host: localhost
+    port: ${CI_REDIS_PORT:6379}
+  rabbitmq:
+    host: localhost
+    port: ${CI_RABBITMQ_PORT:5672}
+    username: guest
+    password: guest
+    virtual-host: /
+  datasource:
+    driver-class-name: org.mariadb.jdbc.Driver
+    url: jdbc:mariadb://localhost:${CI_DB_PORT:3306}/smartfridge?serverTimezone=Asia/Seoul
+    username: root
+    password: ci-password
+  jpa:
+    database: mysql
+    database-platform: org.hibernate.dialect.MariaDBDialect
+    generate-ddl: true
+    hibernate:
+      ddl-auto: update
+
+app:
+  cors:
+    allowed-origins: http://localhost:3000
+  invite-base-url: http://localhost:3000/invite
+  admin:
+    name: ci-admin
+    email: admin@example.com
+    password: ci-admin-password
+
+cloud:
+  aws:
+    credentials:
+      access-key: ci-dummy
+      secret-key: ci-dummy
+    region:
+      static: ap-northeast-2
+    s3:
+      bucket: ci-dummy-bucket
+
+ai:
+  anthropic:
+    api-key: ci-dummy
+    model: claude-haiku-5-5
+    max-tokens: 16000
+    timeout: 60s
+    max-retries: 2
+
+recipe:
+  source:
+    base-url: http://localhost:1/api
+    api-key: ci-dummy
+    page-size: 100
+    timeout: 30s
+
+jwt:
+  expirationAt: 1000
+  secretKeyAt: Y2ktdGVzdC1hY2Nlc3Mta2V5LWNpLXRlc3QtYWNjZXNzLWtleS1jaS10ZXN0LWFjY2Vzcy1rZXktY2ktdGVzdA==
+  expirationRt: 10000
+  secretKeyRt: Y2ktdGVzdC1yZWZyZXNoLWtleS1jaS10ZXN0LXJlZnJlc2gta2V5LWNpLXRlc3QtcmVmcmVzaC1rZXktY2ktdA==
+
+oauth:
+  google:
+    client-id: ci-dummy
+    client-secret: ci-dummy
+    redirect-uri: http://localhost:3000/oauth/google/redirect
+  kakao:
+    client-id: ci-dummy
+    redirect-uri: http://localhost:3000/oauth/kakao/redirect
+    app-redirect-uri: https://localhost/oauth/kakao/redirect
+  naver:
+    client-id: ci-dummy
+    client-secret: ci-dummy
+    redirect-uri: http://localhost:3000/oauth/naver/redirect

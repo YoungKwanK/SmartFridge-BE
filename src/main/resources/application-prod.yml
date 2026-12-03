@@ -100,3 +100,10 @@ management:
     health:
       probes:
         enabled: true
+
+# 운영에서는 Swagger UI와 API 문서를 열지 않는다
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
