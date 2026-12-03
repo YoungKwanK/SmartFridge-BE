@@ -12,7 +12,9 @@ import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.SetOperations;
 import org.springframework.data.redis.core.ValueOperations;
 
+import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -124,5 +126,25 @@ class PostStatsServiceTest {
 
         verify(postRepository, never()).findViewCountById(anyLong());
         verify(views, never()).setIfAbsent(anyString(), anyLong());
+    }
+
+    @Test
+    void 목록_조회수는_Redis에_없는_글만_모아_DB를_한_번_읽고_채운다() {
+        when(views.multiGet(List.of("7:views", "8:views", "9:views"))).thenReturn(Arrays.asList(42L, null, null));
+        when(postRepository.findViewCountsByIds(List.of(8L, 9L))).thenReturn(List.of(row(8L, 5), row(9L, 0)));
+
+        assertThat(service.getViewCounts(List.of(7L, 8L, 9L))).isEqualTo(Map.of(7L, 42L, 8L, 5L, 9L, 0L));
+
+        verify(postRepository).findViewCountsByIds(List.of(8L, 9L));
+        verify(views).setIfAbsent("8:views", 5L);
+        verify(views).setIfAbsent("9:views", 0L);
+        verify(views, never()).setIfAbsent("7:views", 42L);
+    }
+
+    private static PostRepository.PostViewCount row(Long postId, Integer viewCount) {
+        return new PostRepository.PostViewCount() {
+            @Override public Long getPostId() { return postId; }
+            @Override public Integer getViewCount() { return viewCount; }
+        };
     }
 }

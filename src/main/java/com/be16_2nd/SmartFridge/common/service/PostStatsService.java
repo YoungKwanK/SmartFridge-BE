@@ -6,7 +6,10 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -40,6 +43,32 @@ public class PostStatsService {
         loadViewCountIfAbsent(postId);
         Long viewCount = viewTemplate.opsForValue().get(viewKey(postId));
         return viewCount == null ? 0L : viewCount;
+    }
+
+    // 목록용: 여러 글의 조회수를 한 번에 읽는다. Redis에 없는 글만 모아 DB를 한 번 조회하고 Redis에 채운다
+    public Map<Long, Long> getViewCounts(List<Long> postIds) {
+        if (postIds.isEmpty()) {
+            return Map.of();
+        }
+        List<Long> cached = viewTemplate.opsForValue().multiGet(postIds.stream().map(PostStatsService::viewKey).toList());
+        Map<Long, Long> viewCounts = new HashMap<>();
+        List<Long> missingIds = new ArrayList<>();
+        for (int i = 0; i < postIds.size(); i++) {
+            Long viewCount = cached == null ? null : cached.get(i);
+            if (viewCount == null) {
+                missingIds.add(postIds.get(i));
+            } else {
+                viewCounts.put(postIds.get(i), viewCount);
+            }
+        }
+        if (!missingIds.isEmpty()) {
+            postRepository.findViewCountsByIds(missingIds).forEach(row -> {
+                long saved = row.getViewCount();
+                viewTemplate.opsForValue().setIfAbsent(viewKey(row.getPostId()), saved);
+                viewCounts.put(row.getPostId(), saved);
+            });
+        }
+        return viewCounts;
     }
 
     // 좋아요를 누르거나 취소할 때도 먼저 채워야 한다. 비어 있는 채로 넣으면 나 한 명만 든 목록이 되어
