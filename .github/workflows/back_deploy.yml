@@ -52,6 +52,14 @@ jobs:
           java-version: "17"
           cache: gradle
 
+      - name: 테스트용 JWT 키 만들기 (실행할 때마다 새로)
+        run: |
+          for name in AT_KEY RT_KEY; do
+            value=$(openssl rand -base64 64 | tr -d '[:space:]')
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
+
       - name: 테스트
         env:
           SPRING_PROFILES_ACTIVE: ci
