@@ -50,6 +50,8 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-actuator'
 	// API 메트릭 (Prometheus 수집용, /actuator/prometheus)
 	runtimeOnly 'io.micrometer:micrometer-registry-prometheus'
+	// Swagger (API 문서)
+	implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.0'
 	// AI (Claude)
 	implementation 'com.anthropic:anthropic-java:3.3.0'
 }
