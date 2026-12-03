@@ -59,11 +59,12 @@ recipe:
     page-size: 100
     timeout: 30s
 
+# 키는 파일에 적지 않는다. 워크플로가 실행할 때마다 무작위로 만들어 환경 변수로 넘긴다
 jwt:
   expirationAt: 1000
-  secretKeyAt: Y2ktdGVzdC1hY2Nlc3Mta2V5LWNpLXRlc3QtYWNjZXNzLWtleS1jaS10ZXN0LWFjY2Vzcy1rZXktY2ktdGVzdA==
+  secretKeyAt: ${AT_KEY}
   expirationRt: 10000
-  secretKeyRt: Y2ktdGVzdC1yZWZyZXNoLWtleS1jaS10ZXN0LXJlZnJlc2gta2V5LWNpLXRlc3QtcmVmcmVzaC1rZXktY2ktdA==
+  secretKeyRt: ${RT_KEY}
 
 oauth:
   google:
