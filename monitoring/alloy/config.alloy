@@ -1,0 +1,30 @@
+// 앱이 쓰는 JSON 로그 파일(프로젝트 logs/*.log, monitoring 프로필)을 읽어 Loki 로 보낸다.
+local.file_match "app" {
+  path_targets = [{"__path__" = "/logs/*.log", "job" = "smartfridge"}]
+}
+
+loki.source.file "app" {
+  targets    = local.file_match.app.targets
+  forward_to = [loki.process.app.receiver]
+}
+
+loki.process "app" {
+  stage.json {
+    expressions = { level = "level", logger = "logger_name", ts = "\"@timestamp\"" }
+  }
+  stage.timestamp {
+    source = "ts"
+    format = "RFC3339Nano"
+  }
+  // 라벨은 값 종류가 적은 것만 (requestId, memberId 같은 건 라벨로 만들지 않고 json 필터로 검색)
+  stage.labels {
+    values = { level = "" }
+  }
+  forward_to = [loki.write.default.receiver]
+}
+
+loki.write "default" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
