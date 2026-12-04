@@ -1,6 +1,7 @@
 package com.be16_2nd.SmartFridge.chat.config;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.messaging.simp.config.ChannelRegistration;
 import org.springframework.messaging.simp.config.MessageBrokerRegistry;
@@ -19,11 +20,15 @@ public class StompWebSocket implements WebSocketMessageBrokerConfigurer {
 
     private final StompHandler stompHandler;
 
+    // SecurityConfig의 CORS와 같은 origin 목록 (profile yml)
+    @Value("${app.cors.allowed-origins}")
+    private String[] allowedOrigins;
+
     // Stomp 연결
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
         registry.addEndpoint("/connect/chat")
-                .setAllowedOrigins("https://www.smartfridge.cloud", "http://localhost:3000")
+                .setAllowedOrigins(allowedOrigins)
                 .withSockJS();
     }
 

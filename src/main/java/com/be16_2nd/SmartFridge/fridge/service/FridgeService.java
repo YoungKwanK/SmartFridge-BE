@@ -1,11 +1,9 @@
 package com.be16_2nd.SmartFridge.fridge.service;
 
+import com.be16_2nd.SmartFridge.common.auth.AuthMember;
 import com.be16_2nd.SmartFridge.post.repository.PostRepository;
-import com.be16_2nd.SmartFridge.chat.domain.ChatRoomType;
-import com.be16_2nd.SmartFridge.chat.domain.IsRead;
-import com.be16_2nd.SmartFridge.chat.domain.ManagerChatRoom;
-import com.be16_2nd.SmartFridge.chat.repository.IsReadRepository;
-import com.be16_2nd.SmartFridge.chat.repository.ManagerChatRoomRepository;
+import com.be16_2nd.SmartFridge.chat.domain.ChatRoom;
+import com.be16_2nd.SmartFridge.chat.service.ChatImageCleanup;
 import com.be16_2nd.SmartFridge.chat.service.ChatService;
 import com.be16_2nd.SmartFridge.common.service.FridgeAccessValidator;
 import com.be16_2nd.SmartFridge.chat.service.ManagerChatRoomLifecycle;
@@ -23,6 +21,7 @@ import com.be16_2nd.SmartFridge.notification.service.NotificationService;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -30,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -42,7 +42,6 @@ public class FridgeService {
     private final FridgeRepository fridgeRepository;
     private final MemberRepository memberRepository;
     private final FridgeMemberRepository fridgeMemberRepository;
-    private final ManagerChatRoomRepository managerChatRoomRepository;
     private final ManagerChatRoomLifecycle managerChatRoomLifecycle;
     private final NotificationService notificationService;
 
@@ -50,11 +49,19 @@ public class FridgeService {
     private final FoodRepository foodRepository;
     private final PostRepository postRepository;
     private final ChatService chatService;
-    private final IsReadRepository isReadRepository;
+    private final ChatImageCleanup chatImageCleanup;
 
+    @Value("${app.invite-base-url}")
+    private String inviteBaseUrl;
+
+    private String buildInviteLink(Fridge fridge) {
+        return inviteBaseUrl + "/" + fridge.getInviteCode();
+    }
+
+    // 냉장고 + 관리자 멤버 + 관리자 1대1 채팅방을 한 트랜잭션으로 생성
+    @Transactional
     public FridgeCreateResDto create(FridgeCreateDto fridgeCreateDto){
-        String email = SecurityContextHolder.getContext().getAuthentication().getName();
-        Member member = memberRepository.findByEmail(email).orElseThrow(()->new EntityNotFoundException("member is not found"));
+        Member member = memberRepository.findById(AuthMember.currentId()).orElseThrow(()->new EntityNotFoundException("member is not found"));
         boolean exists = fridgeRepository.existsByFridgeNameAndFridgeMemberList_Member(
                 fridgeCreateDto.getFridgeName(), member);
         if (exists) {
@@ -67,11 +74,10 @@ public class FridgeService {
                         .type(Type.MANAGER)
                         .build());
         fridge.setInviteCode(UUID.randomUUID().toString());
-        String inviteLink = fridge.getId() + fridge.getInviteCode();
         fridgeRepository.save(fridge);
         FridgeCreateResDto dto = FridgeCreateResDto.builder()
                 .fridgeId(fridge.getId())
-                .inviteLink(inviteLink)
+                .inviteLink(buildInviteLink(fridge))
                 .build();
         managerChatRoomLifecycle.createManagerChatRoom(member, fridge);
         return dto;
@@ -96,6 +102,7 @@ public class FridgeService {
         return fridge.getId();
     }
 
+    @Transactional(readOnly = true)
     public List<FridgeMemberWithRoomIdResDto> findByFridgeMember(Long fridgeId){
         FridgeAccessValidator.FridgeContext context = fridgeAccessValidator.validate(fridgeId);
         Fridge fridge = context.fridge();
@@ -104,46 +111,54 @@ public class FridgeService {
         if (context.type() != Type.MANAGER) {
             throw new AccessDeniedException("오직 MANAGER만 멤버 목록을 조회할 수 있습니다.");
         }
-        List<FridgeMemberWithRoomIdResDto> fridgeMemberWithRoomIdResDtos = new ArrayList<>();
-        for(FridgeMember fridgeMember : fridge.getFridgeMemberList()){
-            Long roomId = managerChatRoomRepository.findByFridgeAndMember(fridge, fridgeMember.getMember()).orElseThrow(()->new EntityNotFoundException("채팅방이 존재하지 않습니다")).getId();
-            // 해당 사용자의 채팅메시지 중에 관리자가 안읽은 메시지
-            ManagerChatRoom managerChatRoom = managerChatRoomRepository.findByFridgeAndMember(fridge, fridgeMember.getMember()).orElseThrow(()->new EntityNotFoundException("manager chat room not found"));
-            Long unReadCount = isReadRepository.countByMemberAndRoomIdAndChatRoomTypeAndIsReadFalse(manager, managerChatRoom.getId(), ChatRoomType.MANAGER);
+        // 멤버 수와 상관없이 쿼리 3번: 멤버(회원 포함), 1대1 방, 관리자가 안 읽은 수
+        List<FridgeMember> fridgeMembers = fridgeMemberRepository.findByFridgeWithMember(fridge);
+        Map<UUID, Long> roomIdByOwner = managerChatRoomLifecycle.managerRoomIdsByOwner(fridge);
+        Map<Long, Long> unreadByRoom = managerChatRoomLifecycle.countUnread(roomIdByOwner.values(), manager);
 
+        List<FridgeMemberWithRoomIdResDto> fridgeMemberWithRoomIdResDtos = new ArrayList<>();
+        for(FridgeMember fridgeMember : fridgeMembers){
+            Long roomId = roomIdByOwner.get(fridgeMember.getMember().getId());
+            if (roomId == null) {
+                throw new EntityNotFoundException("채팅방이 존재하지 않습니다");
+            }
+            // 해당 사용자의 채팅메시지 중에 관리자가 안읽은 메시지
+            Long unReadCount = unreadByRoom.getOrDefault(roomId, 0L);
             fridgeMemberWithRoomIdResDtos.add(FridgeMemberWithRoomIdResDto.fromEntity(fridgeMember, roomId, unReadCount));
-            log.info("test");
         }
         return fridgeMemberWithRoomIdResDtos;
     }
 
+    @Transactional(readOnly = true)
     public FridgeListDto fridgeDetail(Long fridgeId) {
         FridgeAccessValidator.FridgeContext context =  fridgeAccessValidator.validate(fridgeId);
         return FridgeListDto.fromEntity(context.fridge(),context.type());
     }
 
+    @Transactional(readOnly = true)
     public List<FridgeListDto> findMyFridges() {
-        String email = SecurityContextHolder.getContext().getAuthentication().getName();
-        Member member = memberRepository.findByEmail(email)
+        Member member = memberRepository.findById(AuthMember.currentId())
                 .orElseThrow(() -> new EntityNotFoundException("member is not found"));
 
         List<FridgeMember> fridgeMembers = fridgeMemberRepository.findAllByMember(member);
 
         return fridgeMembers.stream()
-                .map(fridgeMember -> FridgeListDto.from(fridgeMember))
+                .map(fridgeMember -> FridgeListDto.from(fridgeMember,
+                        fridgeMember.getType() == Type.MANAGER ? buildInviteLink(fridgeMember.getFridge()) : null))
                 .collect(Collectors.toList());
     }
 
+    // 냉장고 멤버 추가 + 1대1 채팅방 생성 + 관리자 알림 저장을 한 트랜잭션으로 (중간에 실패하면 모두 취소)
+    @Transactional
     public Long joinFridge(String inviteCode){
-        String email = SecurityContextHolder.getContext().getAuthentication().getName();
-        Member member = memberRepository.findByEmail(email)
+        Member member = memberRepository.findById(AuthMember.currentId())
                 .orElseThrow(() -> new EntityNotFoundException("사용자를 찾을 수 없습니다."));
 
         Fridge fridge = fridgeRepository.findByInviteCode(inviteCode)
                 .orElseThrow(() -> new EntityNotFoundException("유효하지 않은 초대 코드입니다."));
 
         if (fridgeMemberRepository.existsByFridgeAndMember(fridge, member)) {
-            throw new IllegalArgumentException("이미 가입된 냉장고입니다.");
+            return fridge.getId();
         }
 
         fridgeMemberRepository.save(FridgeMember.builder()
@@ -168,6 +183,8 @@ public class FridgeService {
         if(!context.type().equals(Type.MANAGER)){
             throw new AccessDeniedException("MANAGER만 삭제할 수 있습니다");
         } else {
+            // 냉장고와 함께 지워지는 채팅방들의 메시지 이미지도 커밋 뒤 S3에서 삭제
+            chatImageCleanup.beforeFridgeDeleted(context.fridge().getId());
             fridgeRepository.deleteById(context.fridge().getId());
         }
         return context.fridge().getId();
@@ -180,15 +197,19 @@ public class FridgeService {
             throw new AccessDeniedException("COMMON만 나갈수 있습니다");
         } else {
             fridgeMemberRepository.deleteByFridgeAndMember(context.fridge(), context.member());
-            foodRepository.deleteAllByFridgeAndMember(context.fridge(), context.member());
-            postRepository.deleteAllByFridgeAndMember(context.fridge(), context.member());
+            // 식품은 삭제하지 않고 등록자 없음 + 공유 식품으로 남김
+            foodRepository.releaseAllByFridgeAndMember(context.fridge(), context.member());
             managerChatRoomLifecycle.deleteManagerChatRoom(context.member(), context.fridge());
+            // 공동구매 방부터 정리한다: 만든 방은 게시판 공동구매 글과 같이 지워지므로, 게시글 일괄 삭제가 먼저 오면
+            // purchase_post 가 지운 게시글을 가리킨 채로 flush 되어 오류가 난다
+            chatService.leaveAllPurchaseChatRooms(context.fridge(), context.member());
+            postRepository.deleteAllByFridgeAndMember(context.fridge(), context.member());
         }
         return context.fridge().getId();
     }
 
     @Transactional
-    public void delegateManager(Long fridgeId, String memberEmail) {
+    public void delegateManager(Long fridgeId, UUID memberId) {
         FridgeAccessValidator.FridgeContext context = fridgeAccessValidator.validate(fridgeId);
         if (context.type() != Type.MANAGER) {
             throw new AccessDeniedException("오직 MANAGER만 권한을 위임할 수 있습니다.");
@@ -196,7 +217,7 @@ public class FridgeService {
         Fridge fridge = context.fridge();
         Member currentManager = context.member();
 
-        Member newManager = memberRepository.findByEmail(memberEmail)
+        Member newManager = memberRepository.findById(memberId)
                 .orElseThrow(() -> new EntityNotFoundException("새로운 매니저로 지정할 사용자를 찾을 수 없습니다."));
 
         FridgeMember currentFridgeManager = fridgeMemberRepository.findByFridgeAndMember(fridge, currentManager)
@@ -207,43 +228,35 @@ public class FridgeService {
                 .orElseThrow(() -> new AccessDeniedException("새로운 매니저가 해당 냉장고의 멤버가 아닙니다."));
         newFridgeManager.setType(Type.MANAGER);
 
-        // 이전 관리자가 읽지 않은 메시지를 새 관리자에게 위임
-        List<ManagerChatRoom> managerChatRooms = managerChatRoomRepository.findByFridge(fridge);
-        for(ManagerChatRoom managerChatRoom : managerChatRooms){
-            List<IsRead> isReads = isReadRepository.findAllByRoomIdAndMemberAndChatRoomTypeAndIsReadFalse(managerChatRoom.getId(), currentManager, ChatRoomType.MANAGER);
-            for(IsRead isRead : isReads){
-                isRead.updateMember(newManager);
-//                새 관리자의 읽지 않은 메시지는 읽음 처리
-                if(isRead.getMember().getId().equals(newManager.getId())){
-                    isRead.updateIsRead(true);
-                }
-            }
-        }
+        // 1대1 채팅방의 관리자 참여자를 새 관리자로 교체 (읽음 커서 이어받음)
+        managerChatRoomLifecycle.delegateManager(fridge, newManager);
     }
 
     @Transactional
-    public void removeMember(Long fridgeId, String memberEmail) {
+    public void removeMember(Long fridgeId, UUID memberId) {
         FridgeAccessValidator.FridgeContext context = fridgeAccessValidator.validate(fridgeId);
 
         if (context.type() != Type.MANAGER) {
             throw new AccessDeniedException("오직 MANAGER만 멤버를 삭제할 수 있습니다.");
         }
 
-        if (context.member().getEmail().equals(memberEmail)) {
+        if (context.member().getId().equals(memberId)) {
             throw new IllegalArgumentException("MANAGER는 자기 자신을 삭제할 수 없습니다.");
         }
 
         Fridge fridge = context.fridge();
 
-        Member memberToDelete = memberRepository.findByEmail(memberEmail)
+        Member memberToDelete = memberRepository.findById(memberId)
                 .orElseThrow(() -> new EntityNotFoundException("삭제할 사용자를 찾을 수 없습니다."));
 
         FridgeMember fridgeMemberToDelete = fridgeMemberRepository.findByFridgeAndMember(fridge, memberToDelete)
                 .orElseThrow(() -> new EntityNotFoundException("삭제할 멤버가 냉장고에 존재하지 않습니다."));
 
         fridgeMemberRepository.delete(fridgeMemberToDelete);
+        // 나가기와 같은 규칙: 강퇴된 멤버의 식품은 등록자 없음 + 공유 식품으로 남김
+        foodRepository.releaseAllByFridgeAndMember(fridge, memberToDelete);
         managerChatRoomLifecycle.deleteManagerChatRoom(memberToDelete, fridge);
-        chatService.leaveForcePurchaseChatRoom(fridgeId, memberEmail);
+        chatService.leaveForcePurchaseChatRoom(fridgeId, memberId);
     }
 
     @Transactional

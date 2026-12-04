@@ -1,0 +1,8 @@
+.git
+.gradle
+.idea
+build
+k8s
+scripts
+*.md
+.github

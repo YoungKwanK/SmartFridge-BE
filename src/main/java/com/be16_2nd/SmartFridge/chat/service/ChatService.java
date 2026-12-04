@@ -1,23 +1,26 @@
 package com.be16_2nd.SmartFridge.chat.service;
 
+import com.be16_2nd.SmartFridge.common.auth.AuthMember;
 import com.be16_2nd.SmartFridge.chat.domain.*;
 import com.be16_2nd.SmartFridge.chat.dto.*;
 import com.be16_2nd.SmartFridge.chat.repository.*;
 import com.be16_2nd.SmartFridge.chat.service.Validator.ChatRoomParticipantValidator;
 import com.be16_2nd.SmartFridge.common.service.FridgeAccessValidator;
 import com.be16_2nd.SmartFridge.fridge.domain.Fridge;
-import com.be16_2nd.SmartFridge.fridge.domain.FridgeMember;
 import com.be16_2nd.SmartFridge.fridge.domain.Type;
 import com.be16_2nd.SmartFridge.fridge.repository.FridgeMemberRepository;
 import com.be16_2nd.SmartFridge.fridge.repository.FridgeRepository;
 import com.be16_2nd.SmartFridge.member.domain.Member;
 import com.be16_2nd.SmartFridge.member.repository.MemberRepository;
 import com.be16_2nd.SmartFridge.notification.domain.NotificationType;
-import com.be16_2nd.SmartFridge.notification.service.NotificationPublisher;
 import com.be16_2nd.SmartFridge.notification.service.NotificationService;
+import com.be16_2nd.SmartFridge.post.domain.Post;
+import com.be16_2nd.SmartFridge.post.repository.PostRepository;
+import com.be16_2nd.SmartFridge.post.service.PostImageService;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
@@ -26,10 +29,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-import java.util.Optional;
+import java.util.*;
 
 /*
 * 채팅 서비스
@@ -42,478 +42,358 @@ import java.util.Optional;
 public class ChatService {
 
     private final MemberRepository memberRepository;
-    private final ManagerChatRoomRepository managerChatRoomRepository;
+    private final ChatRoomRepository chatRoomRepository;
     private final ChatMessageRepository chatMessageRepository;
-    private final FridgeRepository fridgeRepository;
-    private final IsReadRepository isReadRepository;
-    private final FridgeMemberRepository fridgeMemberRepository;
-    private final PurchaseChatRoomRepository purchaseChatRoomRepository;
     private final ChatParticipantRepository chatParticipantRepository;
+    private final PurchasePostRepository purchasePostRepository;
+    private final FridgeRepository fridgeRepository;
+    private final FridgeMemberRepository fridgeMemberRepository;
     private final ChatImageService chatImageService;
     private final ChatRoomParticipantValidator chatRoomParticipantValidator;
     private final FridgeAccessValidator fridgeAccessValidator;
-    private final NotificationPublisher notificationPublisher;
     private final ManagerChatRoomLifecycle managerChatRoomLifecycle;
     private final NotificationService notificationService;
+    private final ChatPresence chatPresence;
+    private final PostRepository postRepository;
+    private final PostImageService postImageService;
+    private final ApplicationEventPublisher eventPublisher;
+    private final ChatImageCleanup chatImageCleanup;
 
-    public ChatMessage saveMessage(Long roomId, ChatMessageDto chatMessageDto) {
+    // 메시지 저장 (1대1 / 공동구매 공통)
+    // senderId 는 인증된 세션 사용자여야 한다 (클라이언트가 보낸 값 사용 금지)
+    public ChatMessage saveMessage(Long roomId, ChatRoomType chatRoomType, UUID senderId, ChatMessageDto chatMessageDto) {
+        // 방 행을 먼저 배타 잠금으로 잡아 같은 방의 메시지 저장을 한 건씩 처리한다
+        // 잠그지 않으면 메시지 INSERT(FK 확인)가 방 행에 공유 잠금을 잡고, 이어지는 last_message_at UPDATE가
+        // 배타 잠금으로 올리려다 동시에 보낸 다른 트랜잭션과 서로 기다려 교착 상태(1213)로 메시지가 사라진다
+        // (잠금이 이 트랜잭션의 첫 조회여야 이후 조회가 앞선 메시지의 읽음 커서를 본다)
+        ChatRoom chatRoom = chatRoomRepository.findByIdAndTypeForUpdate(roomId, chatRoomType)
+                .orElseThrow(() -> new EntityNotFoundException("room cannot find"));
+        Member sender = chatRoomParticipantValidator.validateParticipant(senderId, roomId, chatRoomType).getMember();
 
-        Member sender = memberRepository.findByEmail(chatMessageDto.getSenderEmail()).orElseThrow(()->new EntityNotFoundException("room cannot find"));
+        List<String> imageUrls = Optional.ofNullable(chatMessageDto.getImageUrls()).orElse(List.of());
+        validateContents(chatMessageDto.getMessage(), imageUrls);
+        // 이 채팅방에 업로드된 이미지만 허용 (외부 URL 끼워 넣기 차단)
+        chatImageService.validateImageUrls(chatRoomType, roomId, imageUrls);
+        ChatMessage chatMessage = ChatMessage.builder()
+                .chatRoom(chatRoom)
+                .sender(sender)
+                .messageType(imageUrls.isEmpty() ? MessageType.TEXT : MessageType.IMAGE)
+                .contents(chatMessageDto.getMessage())
+                .build();
+        imageUrls.forEach(chatMessage::addImage);
+        chatMessageRepository.save(chatMessage);
+        chatRoom.updateLastMessageAt(chatMessage.getCreatedTime());
 
-        ChatMessage chatMessage = new ChatMessage();
-        
-        // 냉장고 관리자와의 1대1 채팅일 경우
-        if(chatMessageDto.getChatRoomType().equals("MANAGER")){
-            Fridge fridge = managerChatRoomRepository.findById(roomId).orElseThrow(()->new EntityNotFoundException("room cannot find")).getFridge();
-            Member manager = fridgeMemberRepository.findByFridgeAndType(fridge, Type.MANAGER).orElseThrow(()->new EntityNotFoundException("member cannot find")).getMember();
-
-            ManagerChatRoom chatRoom = managerChatRoomRepository.findById(roomId).orElseThrow(()->new EntityNotFoundException("room cannot find"));
-            chatMessage = ChatMessage.builder()
-                    .chatRoomType(ChatRoomType.MANAGER)
-                    .managerChatRoom(chatRoom)
-                    .sender(sender)
-                    .contents(chatMessageDto.getMessage())
-                    .isDeleted(false)
-                    .build();
-            chatMessageRepository.save(chatMessage);
-
-            // 이미지 저장
-            if(!chatMessageDto.getImageUrls().isEmpty()){
-                for (String imageUrl : chatMessageDto.getImageUrls()){
-                    chatMessage.getChatMessageImages().add(
-                            ChatMessageImage.builder()
-                                    .chatMessage(chatMessage)
-                                    .imageUrl(imageUrl)
-                                    .build()
-                    );
-                }
-            }
-            chatRoom.updateLastMessageAt(chatMessage.getCreatedTime());
-
-            chatMessage.getIsReads().add(
-                    IsRead.builder()
-                        .roomId(roomId)
-                        .member(sender)
-                        .chatMessage(chatMessage)
-                        .chatRoomType(ChatRoomType.MANAGER)
-                        .isRead(true)
-                        .build());
-
-            Member unreadMember = sender.equals(manager) ? chatRoom.getMember() : manager;
-            chatMessage.getIsReads().add(
-                    IsRead.builder()
-                        .roomId(roomId)
-                        .member(unreadMember)
-                        .chatRoomType(ChatRoomType.MANAGER)
-                        .chatMessage(chatMessage)
-                        .isRead(ManagerChatRoomLifecycle.ManagerRoomParticipants.get(roomId).contains(unreadMember.getEmail()))
-                        .build());
-        // 그룹 채팅일 경우
-        }else if(chatMessageDto.getChatRoomType().equals("PURCHASE")){
-           PurchaseChatRoom chatRoom = purchaseChatRoomRepository.findById(roomId).orElseThrow(()->new EntityNotFoundException("room cannot find"));
-
-            chatMessage = ChatMessage.builder()
-                    .chatRoomType(ChatRoomType.PURCHASE)
-                    .purchaseChatRoom(chatRoom)
-                    .sender(sender)
-                    .contents(chatMessageDto.getMessage())
-                    .isDeleted(false)
-                    .build();
-            chatMessageRepository.save(chatMessage);
-
-            // 이미지 저장
-            if(!chatMessageDto.getImageUrls().isEmpty()){
-                for (String imageUrl : chatMessageDto.getImageUrls()){
-                    chatMessage.getChatMessageImages().add(
-                            ChatMessageImage.builder()
-                                    .chatMessage(chatMessage)
-                                    .imageUrl(imageUrl)
-                                    .build()
-                    );
-                }
-            }
-            chatRoom.updateLastMessageAt(chatMessage.getCreatedTime());
-
-            // 사용자별로 읽음여부 저장
-            List<ChatParticipant> chatParticipants = chatParticipantRepository.findByPurchaseChatRoom(chatRoom);
-            for(ChatParticipant chatParticipant : chatParticipants){
-                chatMessage.getIsReads().add(
-                        IsRead.builder()
-                                .roomId(roomId)
-                                .member(chatParticipant.getMember())
-                                .chatRoomType(ChatRoomType.PURCHASE)
-                                .chatMessage(chatMessage)
-                                .isRead(ManagerChatRoomLifecycle.PurchaseRoomParticipants.get(roomId).contains(chatParticipant.getMember().getEmail()))
-                                .build());
+        // 보낸 사람과, 지금 채팅방을 보고 있는 참여자는 읽음 처리
+        Set<UUID> online = chatPresence.onlineMemberIds(chatRoomType, roomId);
+        for (ChatParticipant participant : chatRoom.getParticipants()) {
+            UUID memberId = participant.getMember().getId();
+            if (memberId.equals(sender.getId()) || online.contains(memberId)) {
+                participant.readUpTo(chatMessage.getId());
             }
         }
         return chatMessage;
     }
 
-    public ChatMessageEmailDto saveMessageWithEmails(ChatMessage chatMessage) {
-        String senderEmail = chatMessage.getSender().getEmail();
-        List<String> receiverEmails;
-
-        if (chatMessage.getChatRoomType().equals(ChatRoomType.MANAGER)) {
-            // 1:1 관리자 채팅
-            Fridge fridge = chatMessage.getManagerChatRoom().getFridge();
-            FridgeMember managerFridgeMember = fridgeMemberRepository
-                    .findByFridgeAndType(fridge, Type.MANAGER)
-                    .orElseThrow(() -> new RuntimeException("관리자가 존재하지 않습니다."));
-
-            String receiverEmail = managerFridgeMember.getMember().getEmail();
-
-            // 발신자가 냉장고 관리자면 수신자는 냉장고 참여자
-            if (senderEmail.equals(receiverEmail)) {
-                receiverEmail = chatMessage.getManagerChatRoom().getMember().getEmail();
-            }
-
-            receiverEmails = List.of(receiverEmail);
-
-        } else if (chatMessage.getChatRoomType().equals(ChatRoomType.PURCHASE)) {
-            // 공동구매 채팅
-            PurchaseChatRoom chatRoom = purchaseChatRoomRepository.findById(chatMessage.getPurchaseChatRoom().getId())
-                    .orElseThrow(() -> new EntityNotFoundException("존재하지 않는 채팅방입니다."));
-
-            receiverEmails = chatRoom.getParticipants().stream()
-                    .map(ChatParticipant::getMember)
-                    .map(Member::getEmail)
-                    .filter(email -> !email.equals(senderEmail))
-                    .toList();
-        } else {
-            throw new IllegalArgumentException("존재하지 않는 채팅 타입입니다.");
+    // 글도 이미지도 없는 빈 메시지, 너무 긴 메시지는 거부
+    private static void validateContents(String contents, List<String> imageUrls) {
+        if ((contents == null || contents.isBlank()) && imageUrls.isEmpty()) {
+            throw new IllegalArgumentException("빈 메시지는 보낼 수 없습니다.");
         }
+        if (contents != null && contents.length() > ChatMessage.MAX_CONTENTS_LENGTH) {
+            throw new IllegalArgumentException("메시지는 " + ChatMessage.MAX_CONTENTS_LENGTH + "자까지 보낼 수 있습니다.");
+        }
+    }
 
-        return new ChatMessageEmailDto(chatMessage, senderEmail, receiverEmails);
+    // 알림 받을 사람 = 보낸 사람과 지금 채팅방을 보고 있는 참여자를 제외한 참여자
+    // (보고 있는 사람은 메시지를 바로 받고 읽음 처리되므로 알림·배지가 필요 없다)
+    public ChatMessageReceiversDto findNotificationReceivers(ChatMessage chatMessage) {
+        UUID senderId = chatMessage.getSender().getId();
+        ChatRoom chatRoom = chatMessage.getChatRoom();
+        Set<UUID> online = chatPresence.onlineMemberIds(chatRoom.getType(), chatRoom.getId());
+        List<UUID> receiverIds = chatRoom.getParticipants().stream()
+                .map(p -> p.getMember().getId())
+                .filter(memberId -> !memberId.equals(senderId) && !online.contains(memberId))
+                .toList();
+        return new ChatMessageReceiversDto(chatMessage, senderId, receiverIds);
     }
 
     // 내 채팅방 목록 조회
     public List<MyChatListResDto> getMyChatRooms(Long fridgeId){
         fridgeAccessValidator.validate(fridgeId);
-        Member member = memberRepository.findByEmail(SecurityContextHolder.getContext().getAuthentication().getName()).orElseThrow(() -> new EntityNotFoundException("member not found"));
+        Member member = currentMember();
         Fridge fridge = fridgeRepository.findById(fridgeId).orElseThrow(()->new EntityNotFoundException("fridge not found"));
 
         List<MyChatListResDto> chatListResDtos = new ArrayList<>();
 
         // 관리자 채팅 방
-        ManagerChatRoom managerChatRoom = managerChatRoomRepository.findByFridgeAndMember(fridge, member).orElseThrow(()->new EntityNotFoundException("manager chat room not found"));
-        if(managerChatRoom != null){
-            Long count = isReadRepository.countByMemberAndRoomIdAndChatRoomTypeAndIsReadFalse(member, managerChatRoom.getId(), ChatRoomType.MANAGER);
-            MyChatListResDto myChatListResDto = MyChatListResDto.builder()
-                    .roomId(managerChatRoom.getId())
-                    .roomName("관리자와의 채팅")
-                    .unReadCount(count)
-                    .isManager(fridgeMemberRepository.findByFridgeAndMember(fridge, member).orElseThrow(()->new EntityNotFoundException("member not found")).getType().equals(Type.MANAGER))
-                    .build();
-            chatListResDtos.add(myChatListResDto);
-        }
+        ChatRoom managerChatRoom = managerChatRoomLifecycle.findManagerChatRoom(fridge, member)
+                .orElseThrow(()->new EntityNotFoundException("manager chat room not found"));
+        chatListResDtos.add(MyChatListResDto.builder()
+                .roomId(managerChatRoom.getId())
+                .roomName("관리자와의 채팅")
+                .unReadCount(managerChatRoomLifecycle.countUnread(managerChatRoom, member))
+                .isManager(fridgeMemberRepository.findByFridgeAndMember(fridge, member).orElseThrow(()->new EntityNotFoundException("member not found")).getType().equals(Type.MANAGER))
+                .build());
 
-        // 공동 구매 채팅방
-        List<ChatParticipant> chatParticipants = chatParticipantRepository.findAllByMember(member);
+        // 공동 구매 채팅방 (방 수와 상관없이 쿼리 3번: 목록, 참여자 수, 안 읽은 수)
+        List<ChatParticipant> chatParticipants = chatParticipantRepository.findMyPurchaseParticipations(member, fridge);
+        List<Long> roomIds = chatParticipants.stream().map(p -> p.getChatRoom().getId()).toList();
+        Map<Long, Long> participantCounts = participantCounts(roomIds);
+        Map<Long, Long> unreadCounts = roomIds.isEmpty() ? Map.of()
+                : RoomCount.toMap(chatMessageRepository.countUnreadByRoomIds(member.getId(), roomIds));
         for(ChatParticipant chatParticipant : chatParticipants){
-            if(chatParticipant.getPurchaseChatRoom().getFridge().getId().equals(fridge.getId())){
-                Long count = isReadRepository.countByMemberAndRoomIdAndChatRoomTypeAndIsReadFalse(member, chatParticipant.getPurchaseChatRoom().getId(), ChatRoomType.PURCHASE);
-                MyChatListResDto myChatListResDto = MyChatListResDto.builder()
-                        .roomId(chatParticipant.getPurchaseChatRoom().getId())
-                        .userName(chatParticipant.getPurchaseChatRoom().getCreator().getName())
-                        .currentParticipants(chatParticipant.getPurchaseChatRoom().getCurrentParticipants())
-                        .maxParticipants(chatParticipant.getPurchaseChatRoom().getMaxParticipants())
-                        .roomName(chatParticipant.getPurchaseChatRoom().getTitle())
-                        .unReadCount(count)
-                        .isCreator(chatParticipant.getPurchaseChatRoom().getCreator().getId().equals(member.getId()))
-                        .JoinStatus(chatParticipant.getPurchaseChatRoom().getJoinStatus().toString())
-                        .build();
-                chatListResDtos.add(myChatListResDto);
-            }
+            ChatRoom chatRoom = chatParticipant.getChatRoom();
+            PurchasePost post = chatRoom.getPurchasePost();
+            chatListResDtos.add(MyChatListResDto.builder()
+                    .roomId(chatRoom.getId())
+                    .userName(post.getCreator().getName())
+                    .currentParticipants(participantCounts.getOrDefault(chatRoom.getId(), 0L).intValue())
+                    .maxParticipants(post.getMaxParticipants())
+                    .roomName(post.getTitle())
+                    .unReadCount(unreadCounts.getOrDefault(chatRoom.getId(), 0L))
+                    .isCreator(post.getCreator().getId().equals(member.getId()))
+                    .joinStatus(post.getJoinStatus().toString())
+                    .build());
         }
         return chatListResDtos;
     }
 
     // 나의 채팅메시지 내역 조회
     public Page<ChatMessageDto> getChatHistory(ChatRoomType chatRoomType, Long roomId, Pageable pageable) {
-        Member member = memberRepository.findByEmail(SecurityContextHolder.getContext().getAuthentication().getName())
-                .orElseThrow(() -> new EntityNotFoundException("존재하지 않은 회원입니다"));
+        Member member = currentMember();
+        ChatRoom chatRoom = getRoom(roomId, chatRoomType);
 
-        Page<ChatMessage> chatMessagePage; // 1. List 대신 Page<Entity>로 결과를 받기 위한 변수 선언
-
-        // 관리자 채팅 내역 조회
-        if (chatRoomType.equals(ChatRoomType.MANAGER)) {
-            ManagerChatRoom managerChatRoom = managerChatRoomRepository.findById(roomId)
-                    .orElseThrow(()->new EntityNotFoundException("room cannot find"));
-
-            if (fridgeMemberRepository.findByFridgeAndMember(managerChatRoom.getFridge(), member)
+        // 관리자는 1대1 채팅 내역을 getManagerChatHistory 로 조회
+        if (chatRoomType == ChatRoomType.MANAGER
+                && fridgeMemberRepository.findByFridgeAndMember(chatRoom.getFridge(), member)
                     .orElseThrow(()->new EntityNotFoundException("fridge member not found")).getType().equals(Type.MANAGER)) {
-                throw new IllegalArgumentException("잘못된 접근입니다.");
-            }
-            chatRoomParticipantValidator.validateManagerRoomParticipant(member.getEmail(), roomId);
-
-            // 2. Repository에서 Pageable을 사용해 메시지 조회
-            chatMessagePage = chatMessageRepository.findByManagerChatRoom(managerChatRoom, pageable);
+            throw new IllegalArgumentException("잘못된 접근입니다.");
         }
-        // 공동 구매 채팅 내역 조회
-        else {
-            PurchaseChatRoom purchaseChatRoom = purchaseChatRoomRepository.findById(roomId)
-                    .orElseThrow(()->new EntityNotFoundException("room cannot find"));
-            chatRoomParticipantValidator.validatePurchaseRoomParticipant(member.getEmail(), roomId);
+        chatRoomParticipantValidator.validateParticipant(member.getId(), roomId, chatRoomType);
 
-            // 2. Repository에서 Pageable을 사용해 메시지 조회
-            chatMessagePage = chatMessageRepository.findByPurchaseChatRoom(purchaseChatRoom, pageable);
-        }
-
-        // 3. 기존 for문을 Page.map()을 사용하여 DTO로 변환 (훨씬 간결해집니다)
-        return chatMessagePage.map(chatMessage -> {
-            List<String> imageUrls = chatMessage.getChatMessageImages().stream()
-                    .map(ChatMessageImage::getImageUrl)
-                    .toList(); // Java 16+ .toList() or .collect(Collectors.toList())
-
-            return ChatMessageDto.builder()
-                    .chatRoomType(chatMessage.getChatRoomType().toString())
-                    .message(chatMessage.getContents())
-                    .imageUrls(imageUrls)
-                    .senderEmail(chatMessage.getSender().getEmail())
-                    .senderName(chatMessage.getSender().getName())
-                    .timestamp(chatMessage.getCreatedTime().toString())
-                    .build();
-        });
+        return chatMessageRepository.findByChatRoom(chatRoom, pageable).map(ChatMessageDto::fromEntity);
     }
 
     // 관리자가 다른 유저의 채팅방 내역
     public Page<ChatMessageDto> getManagerChatHistory(Long roomId, Pageable pageable) {
-        Member member = memberRepository.findByEmail(SecurityContextHolder.getContext().getAuthentication().getName())
-                .orElseThrow(() -> new EntityNotFoundException("존재하지 않은 회원입니다"));
+        Member member = currentMember();
+        ChatRoom chatRoom = getRoom(roomId, ChatRoomType.MANAGER);
 
-        ManagerChatRoom managerChatRoom = managerChatRoomRepository.findById(roomId)
-                .orElseThrow(() -> new EntityNotFoundException("room cannot find"));
-
-        String receiverEmail = managerChatRoom.getMember().getEmail();
-
-        // 해당 냉장고의 매니저가 아니면 예외 처리 (기존 로직 유지)
-        if (!fridgeMemberRepository.findByFridgeAndMember(managerChatRoom.getFridge(), member)
+        if (!fridgeMemberRepository.findByFridgeAndMember(chatRoom.getFridge(), member)
                 .orElseThrow(() -> new EntityNotFoundException("fridge member not found")).getType().equals(Type.MANAGER)) {
             throw new IllegalArgumentException("잘못된 접근입니다.");
         }
 
-        // 2. Pageable을 사용해 메시지 조회
-        Page<ChatMessage> chatMessagePage = chatMessageRepository.findByManagerChatRoom(managerChatRoom, pageable);
+        UUID receiverId = chatRoom.getParticipants().stream()
+                .filter(p -> p.getRole() == ParticipantRole.MEMBER)
+                .map(p -> p.getMember().getId())
+                .findFirst()
+                .orElse(null);
 
-        // 3. for문을 Page.map()을 사용하여 DTO로 변환
-        return chatMessagePage.map(chatMessage -> {
-            List<String> imageUrls = chatMessage.getChatMessageImages().stream()
-                    .map(ChatMessageImage::getImageUrl)
-                    .toList();
-
-            return ChatMessageDto.builder()
-                    .chatRoomType(chatMessage.getChatRoomType().toString())
-                    .message(chatMessage.getContents())
-                    .imageUrls(imageUrls)
-                    .senderEmail(chatMessage.getSender().getEmail())
-                    .senderName(chatMessage.getSender().getName())
-                    .timestamp(chatMessage.getCreatedTime().toString())
-                    .receiverEmail(receiverEmail) // 외부 변수인 receiverEmail 사용
-                    .build();
+        return chatMessageRepository.findByChatRoom(chatRoom, pageable).map(chatMessage -> {
+            ChatMessageDto dto = ChatMessageDto.fromEntity(chatMessage);
+            dto.setReceiverId(receiverId);
+            return dto;
         });
     }
 
-    
-    // 메시지 읽음 처리
+    // 메시지 읽음 처리: 읽음 커서를 방의 마지막 메시지로 이동
     public void messageRead(Long roomId, ChatRoomType chatRoomType){
-        Member member = memberRepository.findByEmail(SecurityContextHolder.getContext().getAuthentication().getName()).orElseThrow(() -> new EntityNotFoundException("member not found"));
-
-        List<IsRead> isReads = new ArrayList<>();
-        if(chatRoomType.equals(ChatRoomType.MANAGER)){
-            isReads = isReadRepository.findAllByRoomIdAndMemberAndChatRoomType(roomId, member, ChatRoomType.MANAGER);
-        }
-        else if(chatRoomType.equals(ChatRoomType.PURCHASE)){
-            isReads = isReadRepository.findAllByRoomIdAndMemberAndChatRoomType(roomId, member, ChatRoomType.PURCHASE);
-        }
-        for(IsRead isRead : isReads){
-            isRead.updateIsRead(true);
-        }
+        Member member = currentMember();
+        ChatRoom chatRoom = getRoom(roomId, chatRoomType);
+        chatParticipantRepository.findByChatRoomAndMember(chatRoom, member)
+                .ifPresent(p -> p.readUpTo(chatMessageRepository.findLastMessageId(roomId)));
     }
 
-    // 공동 구매 채팅방 생성
-    public Long createPurchaseChatRoom(ChatRoomCreateDto chatRoomCreateDto){
-        String email = SecurityContextHolder.getContext().getAuthentication().getName();
-        Member member = memberRepository.findByEmail(email).orElseThrow(() -> new EntityNotFoundException("member not found"));
-        Fridge fridge = fridgeRepository.findById(chatRoomCreateDto.getFridgeId()).orElseThrow(() -> new EntityNotFoundException("fridge not found"));
-
-        // 해당 냉장고 참여자인지 확인
-        fridgeAccessValidator.validate(fridge.getId());
-
-        PurchaseChatRoom purchaseChatRoom = chatRoomCreateDto.toPurchaseChatRoom(member, fridge);
-        purchaseChatRoomRepository.save(purchaseChatRoom);
-        
-        // 개설자를 채팅 참여자로 추가
-        ChatParticipant chatParticipant = ChatParticipant.builder()
-                .purchaseChatRoom(purchaseChatRoom)
-                .member(member)
+    // 게시판 공동구매 글에 채팅방을 연다 (게시판 글 작성 / 채팅방 생성 공통). 권한 확인은 호출하는 쪽에서 한다
+    public Long openPurchaseRoom(Member creator, Fridge fridge, Post post, Integer maxParticipants, String productUrl) {
+        ChatRoom chatRoom = ChatRoom.builder()
+                .type(ChatRoomType.PURCHASE)
+                .fridge(fridge)
                 .build();
-        purchaseChatRoom.getParticipants().add(chatParticipant);
+        chatRoom.attachPurchasePost(PurchasePost.builder()
+                .chatRoom(chatRoom)
+                .post(post)
+                .creator(creator)
+                .title(post.getTitle())
+                .maxParticipants(maxParticipants)
+                .productUrl(productUrl)
+                .build());
+        // 개설자를 채팅 참여자로 추가
+        chatRoom.addParticipant(creator, ParticipantRole.MEMBER);
+        chatRoomRepository.save(chatRoom);
 
-        return purchaseChatRoom.getId();
-    }
-
-    // 공동 구매 채팅방 목록 조회
-    public List<PurchaseChatRoomListResDto> getPurchaseChatRooms(Long fridgeID){
-        Member member = memberRepository.findByEmail(SecurityContextHolder.getContext().getAuthentication().getName()).orElseThrow(() -> new EntityNotFoundException("member not found"));
-        Fridge fridge = fridgeRepository.findById(fridgeID).orElseThrow(() -> new EntityNotFoundException("fridge not found"));
-
-        // 해당 냉장고 참여자인지 확인
-        fridgeAccessValidator.validate(fridge.getId());
-
-        List<PurchaseChatRoom> purchaseChatRooms = purchaseChatRoomRepository.findByFridgeAndJoinStatusAndIsActiveOrderByCreatedTimeDesc(fridge, JoinStatus.OPEN, true);
-        List<PurchaseChatRoomListResDto> purchaseChatRoomListResDtos = new ArrayList<>();
-        for(PurchaseChatRoom purchaseChatRoom : purchaseChatRooms){
-            PurchaseChatRoomListResDto purchaseChatRoomListResDto = PurchaseChatRoomListResDto.builder()
-                    .roomId(purchaseChatRoom.getId())
-                    .roomName(purchaseChatRoom.getTitle())
-                    .isCreator(purchaseChatRoom.getCreator().getId().equals(member.getId()))
-                    .currentParticipants(purchaseChatRoom.getCurrentParticipants())
-                    .maxParticipants(purchaseChatRoom.getMaxParticipants())
-                    .joinStatus(purchaseChatRoom.getJoinStatus().toString())
-                    .userName(purchaseChatRoom.getCreator().getName())
-                    .build();
-            purchaseChatRoomListResDtos.add(purchaseChatRoomListResDto);
-        }
-        return purchaseChatRoomListResDtos;
+        return chatRoom.getId();
     }
 
     // 공동 구매 채팅방에 참여자 추가
     public void addParticipantToPurchaseChat(Long roomId){
-        PurchaseChatRoom chatRoom = purchaseChatRoomRepository.findById(roomId).orElseThrow(()->new EntityNotFoundException("room cannot find"));
-        Member member = memberRepository.findByEmail(SecurityContextHolder.getContext().getAuthentication().getName()).orElseThrow(()->new EntityNotFoundException("member not found"));
+        // 방 행을 잠가서 동시에 참여해도 정원 확인과 추가가 한 명씩 처리되게 한다
+        // (잠금이 이 트랜잭션의 첫 조회여야 이후 조회가 앞선 참여 결과를 본다)
+        ChatRoom chatRoom = chatRoomRepository.findByIdAndTypeForUpdate(roomId, ChatRoomType.PURCHASE)
+                .orElseThrow(() -> new EntityNotFoundException("room cannot find"));
+        Member member = currentMember();
 
         // 해당 냉장고 참여자인지 확인
         fridgeAccessValidator.validate(chatRoom.getFridge().getId());
 
-        // 이미 참여자인지 검증
-        Optional<ChatParticipant> participant = chatParticipantRepository.findByPurchaseChatRoomAndMember(chatRoom, member);
-        if(participant.isEmpty()){
-            // 참여자가 다 찬 방인 지 확인
-            if(chatRoom.getCurrentParticipants().equals(chatRoom.getMaxParticipants())){
-                throw new IllegalArgumentException("정원이 초과되었습니다");
-            }
-            addParticipantToRoom(chatRoom, member);
+        // 이미 참여자면 무시
+        if (chatParticipantRepository.findByChatRoomAndMember(chatRoom, member).isPresent()) {
+            return;
         }
-    }
+        PurchasePost post = chatRoom.getPurchasePost();
+        if (post.getJoinStatus() != JoinStatus.OPEN || !post.getIsActive()) {
+            throw new IllegalArgumentException("모집이 끝난 공동구매입니다");
+        }
+        if (post.isFull()) {
+            throw new IllegalArgumentException("정원이 초과되었습니다");
+        }
 
-    // 공동구매채팅방참여
-    public void addParticipantToRoom(PurchaseChatRoom chatRoom, Member member){
-        ChatParticipant chatParticipant = ChatParticipant.builder()
-                .purchaseChatRoom(chatRoom)
-                .member(member)
-                .build();
-        chatRoom.updateCurrentParticipants(chatRoom.getCurrentParticipants()+1);
-        chatRoom.getParticipants().add(chatParticipant);
+        // 참여 전 메시지는 읽은 것으로 처리
+        chatRoom.addParticipant(member, ParticipantRole.MEMBER)
+                .readUpTo(chatMessageRepository.findLastMessageId(roomId));
 
-        // 남은 인원 수 0인 경우 확인
-        if(chatRoom.getCurrentParticipants().equals(chatRoom.getMaxParticipants())){
-
-            // 공동 구매 채팅방 개설자에게만 발송
-            Member receiver = chatRoom.getCreator();
-
-            notificationService.create(receiver, NotificationType.ROOM_FULL, chatRoom);
+        // 정원이 다 찬 경우 개설자에게만 알림
+        if (post.isFull()) {
+            notificationService.create(post.getCreator(), NotificationType.ROOM_FULL, post);
         }
     }
 
     // 공동 구매 채팅방 나가기
     public void leavePurchaseChatRoom(Long roomId){
-        PurchaseChatRoom chatRoom = purchaseChatRoomRepository.findById(roomId).orElseThrow(() -> new EntityNotFoundException("room cannot find"));
-        Member member = memberRepository.findByEmail(SecurityContextHolder.getContext().getAuthentication().getName()).orElseThrow(() -> new EntityNotFoundException("member not found"));
+        ChatRoom chatRoom = getRoom(roomId, ChatRoomType.PURCHASE);
+        Member member = currentMember();
 
         // 해당 냉장고 참여자인지 확인
         fridgeAccessValidator.validate(chatRoom.getFridge().getId());
 
-        // 참여자인 지 확인 후 제거
-        ChatParticipant chatParticipant = chatParticipantRepository.findByPurchaseChatRoomAndMember(chatRoom, member).orElseThrow(()->new EntityNotFoundException("채팅방 참여자가 아닙니다"));
-        chatParticipantRepository.delete(chatParticipant);
-        chatRoom.updateCurrentParticipants(chatRoom.getCurrentParticipants()-1);
-
-        // 방장이 나갈 시 채팅방 삭제(하드)
-        if(chatRoom.getCreator().equals(member)){
-            purchaseChatRoomRepository.delete(chatRoom);
-        }
+        ChatParticipant chatParticipant = chatParticipantRepository.findByChatRoomAndMember(chatRoom, member)
+                .orElseThrow(()->new EntityNotFoundException("채팅방 참여자가 아닙니다"));
+        leaveRoom(chatRoom, chatParticipant);
     }
 
-    // 냉장고 나갈 시
-    public void leaveForcePurchaseChatRoom(Long fridgeId, String memberEmail){
+    // 냉장고에서 내보낼 시 해당 냉장고의 공동구매 채팅방에서 모두 나가기
+    public void leaveForcePurchaseChatRoom(Long fridgeId, UUID memberId){
         Fridge fridge = fridgeRepository.findById(fridgeId).orElseThrow(()->new EntityNotFoundException("fridge not found"));
 
         // 권한 체크
-        Member manager = memberRepository.findByEmail(SecurityContextHolder.getContext().getAuthentication().getName()).orElseThrow(()->new EntityNotFoundException("member not found"));
+        Member manager = currentMember();
         if(!fridgeMemberRepository.findByFridgeAndMember(fridge, manager).orElseThrow(()->new EntityNotFoundException("")).getType().equals(Type.MANAGER)){
             throw new AccessDeniedException("MANAGER만 가능합니다");
         }
-        
-        List<PurchaseChatRoom> chatRooms = purchaseChatRoomRepository.findByFridge(fridge);
-        Member member = memberRepository.findByEmail(memberEmail).orElseThrow(() -> new EntityNotFoundException("member not found"));
-        
 
-        for(PurchaseChatRoom purchaseChatRoom : chatRooms){
-            if(chatParticipantRepository.findByPurchaseChatRoomAndMember(purchaseChatRoom, member).isPresent()){
-                ChatParticipant chatParticipant = chatParticipantRepository.findByPurchaseChatRoomAndMember(purchaseChatRoom, member).get();
-                chatParticipantRepository.delete(chatParticipant);
-                purchaseChatRoom.updateCurrentParticipants(purchaseChatRoom.getCurrentParticipants()-1);
-            }
+        Member member = memberRepository.findById(memberId).orElseThrow(() -> new EntityNotFoundException("member not found"));
+        leaveAllPurchaseChatRooms(fridge, member);
+    }
 
-            // 방장이 나갈 시 채팅방 삭제(하드)
-            if(purchaseChatRoom.getCreator().equals(member)){
-                purchaseChatRoomRepository.delete(purchaseChatRoom);
-            }
+    // 냉장고를 떠나는 회원을 그 냉장고의 공동구매 채팅방에서 모두 내보낸다 (방장이면 방 삭제)
+    // 권한 확인은 호출하는 쪽(냉장고 나가기 / 강퇴)에서 한다
+    public void leaveAllPurchaseChatRooms(Fridge fridge, Member member) {
+        for (ChatParticipant chatParticipant : chatParticipantRepository.findByMemberAndChatRoomFridgeAndChatRoomType(member, fridge, ChatRoomType.PURCHASE)) {
+            leaveRoom(chatParticipant.getChatRoom(), chatParticipant);
         }
     }
 
+    // 방장이 나가면 채팅방과 게시판 공동구매 글을 삭제(하드), 아니면 참여자만 제거
+    // (방이 삭제되면 그 방으로는 메시지를 보낼 수 없으므로 구독은 따로 끊지 않는다)
+    private void leaveRoom(ChatRoom chatRoom, ChatParticipant chatParticipant) {
+        PurchasePost purchasePost = chatRoom.getPurchasePost();
+        if (purchasePost.getCreator().getId().equals(chatParticipant.getMember().getId())) {
+            // 게시글 연결을 먼저 끊고 지운다 (지운 게시글을 purchase_post 가 계속 가리키면 flush 때 오류). 댓글·좋아요·이미지는 cascade
+            Post post = purchasePost.getPost();
+            if (post != null) {
+                purchasePost.detachPost();
+                post.getImages().forEach(image -> postImageService.deleteImage(image.getImageUrl()));
+                postRepository.delete(post);
+            }
+            chatImageCleanup.beforeRoomDeleted(chatRoom.getId());
+            chatRoom.getFridge().getChatRooms().remove(chatRoom);
+            chatRoomRepository.delete(chatRoom);
+        } else {
+            chatRoom.getParticipants().remove(chatParticipant);
+            // 이미 맺은 구독으로 이후 메시지를 받지 않도록 커밋 뒤 구독을 끊는다
+            eventPublisher.publishEvent(new ChatSubscriptionRevoked(
+                    ChatRoomType.PURCHASE, chatRoom.getId(), chatParticipant.getMember().getId()));
+        }
+    }
 
-    
     // 채팅 메시지 사진 저장
     public List<String> uploadImages(Long roomId, ChatRoomType chatRoomType, List<MultipartFile> files){
-        String email = SecurityContextHolder.getContext().getAuthentication().getName();
-        Member member = memberRepository.findByEmail(email).orElseThrow(() -> new EntityNotFoundException("member not found"));
-        // 1대1채팅일 경우
-        if (chatRoomType.equals(ChatRoomType.MANAGER)){
-//            채팅방참여자 검증
-            chatRoomParticipantValidator.validateManagerRoomParticipant(member.getEmail(), roomId);
-            String pattern = "manager/chat/"+roomId+"/";
-            return chatImageService.uploadImages(files, pattern);
-        }
-        // 공동구매채팅일 경우
-        else{
-//            채팅방참여자 검증
-            chatRoomParticipantValidator.validatePurchaseRoomParticipant(member.getEmail(), roomId);
-            String pattern = "manager/chat/"+roomId+"/";
-            return chatImageService.uploadImages(files, pattern);
-        }
+        Member member = currentMember();
+        chatRoomParticipantValidator.validateParticipant(member.getId(), roomId, chatRoomType);
+        return chatImageService.uploadImages(chatRoomType, roomId, files);
     }
 
     // 공동 구매 채팅방 정보 가져오기
     public PurchaseChatRoomResDto getRoomInfo(Long roomId){
-        PurchaseChatRoom purchaseChatRoom = purchaseChatRoomRepository.findById(roomId).orElseThrow(()->new EntityNotFoundException("room cannot find"));
-        return PurchaseChatRoomResDto.fromPurchaseChatRoom(purchaseChatRoom);
+        PurchasePost post = getPurchasePost(roomId);
+        // 해당 냉장고 참여자인지 확인
+        fridgeAccessValidator.validate(post.getChatRoom().getFridge().getId());
+        return PurchaseChatRoomResDto.fromPurchasePost(post);
     }
 
     // 참여자 목록 가져오기
     public List<ParticipantsResDto> getParticipants(Long roomId){
-        PurchaseChatRoom purchaseChatRoom = purchaseChatRoomRepository.findById(roomId).orElseThrow(()->new EntityNotFoundException("room cannot find"));
-        List<ChatParticipant> chatParticipants = chatParticipantRepository.findByPurchaseChatRoom(purchaseChatRoom);
+        PurchasePost post = getPurchasePost(roomId);
+        // 해당 냉장고 참여자인지 확인
+        fridgeAccessValidator.validate(post.getChatRoom().getFridge().getId());
+        Set<UUID> online = chatPresence.onlineMemberIds(ChatRoomType.PURCHASE, roomId);
 
         List<ParticipantsResDto> participantsResDtos = new ArrayList<>();
-        for(ChatParticipant chatParticipant : chatParticipants){
+        for(ChatParticipant chatParticipant : post.getChatRoom().getParticipants()){
             Member member = chatParticipant.getMember();
             participantsResDtos.add(ParticipantsResDto.builder()
                     .memberName(member.getName())
-                    .memberEmail(member.getEmail())
-                    .isOnline(ManagerChatRoomLifecycle.PurchaseRoomParticipants.getOrDefault(roomId, Collections.emptySet()).contains(member.getEmail()))
-                    .isCreator(member.getEmail().equals(purchaseChatRoom.getCreator().getEmail()))
+                    .memberId(member.getId())
+                    .isOnline(online.contains(member.getId()))
+                    .isCreator(member.getId().equals(post.getCreator().getId()))
                     .profileImage(member.getProfileImage())
                     .build());
         }
         return participantsResDtos;
     }
 
-    // 냉장고 구매 완료 버튼 누를 시 CLOSE상태로 전환
+    // 공동 구매 완료 버튼 누를 시 CLOSE상태로 전환
     public Long completePurchase(Long roomId){
-        PurchaseChatRoom purchaseChatRoom = purchaseChatRoomRepository.findById(roomId).orElseThrow(()->new EntityNotFoundException("room cannot find"));
-        purchaseChatRoom.updateJoinStatus(JoinStatus.CLOSE);
+        PurchasePost post = getPurchasePost(roomId);
+        // 방장만 마감할 수 있다
+        if (!post.getCreator().getId().equals(currentMember().getId())) {
+            throw new AccessDeniedException("방장만 공동구매를 완료할 수 있습니다.");
+        }
+        // 이미 완료된 공동구매면 알림을 다시 보내지 않는다
+        if (post.getJoinStatus() == JoinStatus.CLOSE) {
+            return roomId;
+        }
+        post.updateJoinStatus(JoinStatus.CLOSE);
+
+        // 방장을 제외한 참여자에게 종료 알림
+        UUID creatorId = post.getCreator().getId();
+        for (ChatParticipant participant : post.getChatRoom().getParticipants()) {
+            Member receiver = participant.getMember();
+            if (!receiver.getId().equals(creatorId)) {
+                notificationService.create(receiver, NotificationType.ROOM_CLOSED, post);
+            }
+        }
         return roomId;
+    }
+
+    private Map<Long, Long> participantCounts(List<Long> roomIds) {
+        return roomIds.isEmpty() ? Map.of() : RoomCount.toMap(chatParticipantRepository.countByRoomIds(roomIds));
+    }
+
+    private Member currentMember() {
+        return memberRepository.findById(AuthMember.currentId())
+                .orElseThrow(() -> new EntityNotFoundException("member not found"));
+    }
+
+    private ChatRoom getRoom(Long roomId, ChatRoomType type) {
+        return chatRoomRepository.findByIdAndType(roomId, type)
+                .orElseThrow(() -> new EntityNotFoundException("room cannot find"));
+    }
+
+    private PurchasePost getPurchasePost(Long roomId) {
+        return purchasePostRepository.findByChatRoomId(roomId)
+                .orElseThrow(() -> new EntityNotFoundException("room cannot find"));
     }
 }

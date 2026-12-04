@@ -1,18 +1,22 @@
 server:
   port: 8080
+  # 종료 신호를 받으면 처리 중인 요청을 끝낸 뒤 내려간다
+  shutdown: graceful
 
 spring:
   config:
     activate:
       on-profile: prod
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
   redis:
     host: redis-service
     port: 6379
   rabbitmq:
     host: rabbitmq-service
     port: 5672
-    username: guest
-    password: guest
+    username: ${RABBITMQ_USER}
+    password: ${RABBITMQ_PW}
     virtual-host: /
   datasource:
     driver-class-name: org.mariadb.jdbc.Driver
@@ -27,28 +31,16 @@ spring:
       ddl-auto: update
     show_sql: true
 
-  # Email
-  mail:
-    host: smtp.gmail.com
-    port: 587
-    username: ${SMTP_EMAIL}
-    password: ${SMTP_PW}
-    properties:
-      mail:
-        smtp:
-          auth: true
-          starttls:
-            enable: true
-            required: true
-          connectiontimeout: 5000
-          timeout: 5000
-          writetimeout: 5000
-      auth-code-expiration-millis: 1800000
   servlet:
     multipart:
       max-file-size: 1000MB
       max-request-size: 1000MB
 app:
+  # CORS·WebSocket 허용 origin (쉼표로 구분). https://localhost는 Capacitor 안드로이드 앱
+  cors:
+    allowed-origins: https://www.smart-fridge.cloud,https://localhost
+  # 냉장고 초대 링크 앞부분 (프론트 주소 + /invite)
+  invite-base-url: ${INVITE_BASE_URL}
   admin:
     name: ${ADMIN_NAME}
     email: ${ADMIN_EMAIL}
@@ -63,6 +55,21 @@ cloud:
     s3:
       bucket: ${BUCKET}
 
+ai:
+  anthropic:
+    api-key: ${ANTHROPIC_API_KEY}
+    model: claude-haiku-5-5
+    max-tokens: 16000
+    timeout: 60s
+    max-retries: 2
+
+recipe:
+  source:
+    base-url: http://openapi.foodsafetykorea.go.kr/api
+    api-key: ${FOOD_SAFETY_API_KEY}
+    page-size: 100
+    timeout: 30s
+
 jwt:
   expirationAt: 1000
   secretKeyAt: ${AT_KEY}
@@ -73,11 +80,30 @@ oauth:
   google:
     client-id: ${GOOGLE_ID}
     client-secret: ${GOOGLE_PW}
-    redirect-uri: https://www.smartfridge.cloud/oauth/google/redirect
+    redirect-uri: https://www.smart-fridge.cloud/oauth/google/redirect
   kakao:
     client-id: ${KAKAO_ID}
-    redirect-uri: https://www.smartfridge.cloud/oauth/kakao/redirect
+    redirect-uri: https://www.smart-fridge.cloud/oauth/kakao/redirect
+    app-redirect-uri: https://localhost/oauth/kakao/redirect
   naver:
     client-id: ${NAVER_ID}
     client-secret: ${NAVER_PW}
-    redirect-uri: https://www.smartfridge.cloud/oauth/naver/redirect
+    redirect-uri: https://www.smart-fridge.cloud/oauth/naver/redirect
+
+# Kubernetes 프로브용 헬스 체크. health 외의 actuator 엔드포인트는 노출하지 않는다
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+# 운영에서는 Swagger UI와 API 문서를 열지 않는다
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

@@ -1,54 +1,38 @@
 package com.be16_2nd.SmartFridge.chat.service.Validator;
 
-import com.be16_2nd.SmartFridge.chat.domain.ManagerChatRoom;
-import com.be16_2nd.SmartFridge.chat.domain.PurchaseChatRoom;
+import java.util.UUID;
+
+import com.be16_2nd.SmartFridge.chat.domain.ChatParticipant;
+import com.be16_2nd.SmartFridge.chat.domain.ChatRoom;
+import com.be16_2nd.SmartFridge.chat.domain.ChatRoomType;
 import com.be16_2nd.SmartFridge.chat.repository.ChatParticipantRepository;
-import com.be16_2nd.SmartFridge.chat.repository.ManagerChatRoomRepository;
-import com.be16_2nd.SmartFridge.chat.repository.PurchaseChatRoomRepository;
-import com.be16_2nd.SmartFridge.fridge.domain.Fridge;
-import com.be16_2nd.SmartFridge.fridge.domain.Type;
+import com.be16_2nd.SmartFridge.chat.repository.ChatRoomRepository;
 import com.be16_2nd.SmartFridge.fridge.repository.FridgeMemberRepository;
-import com.be16_2nd.SmartFridge.fridge.repository.FridgeRepository;
-import com.be16_2nd.SmartFridge.member.domain.Member;
-import com.be16_2nd.SmartFridge.member.repository.MemberRepository;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AuthorizationServiceException;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 @RequiredArgsConstructor
 @Component
 public class ChatRoomParticipantValidator {
 
-    private final ManagerChatRoomRepository managerChatRoomRepository;
-    private final PurchaseChatRoomRepository purchaseChatRoomRepository;
-    private final MemberRepository memberRepository;
-    private final FridgeRepository fridgeRepository;
-    private final FridgeMemberRepository fridgeMemberRepository;
+    private final ChatRoomRepository chatRoomRepository;
     private final ChatParticipantRepository chatParticipantRepository;
+    private final FridgeMemberRepository fridgeMemberRepository;
 
-    // 냉장고 관리자 채팅방 참여자 확인
-    public void validateManagerRoomParticipant(String email, Long roomId){
-        ManagerChatRoom managerChatRoom = managerChatRoomRepository.findById(roomId).orElseThrow(() -> new EntityNotFoundException("해당 채팅방은 존재하지않습니다"));
-        Member member = memberRepository.findByEmail(email).orElseThrow(() -> new EntityNotFoundException("회원 정보를 찾을 수 없습니다"));
-        Fridge fridge = managerChatRoom.getFridge();
-
-
-        // 해당 냉장고 관리자이거나 채팅방 참여자인지
-        if(!fridgeMemberRepository.findByFridgeAndMember(fridge, member).orElseThrow(()->new EntityNotFoundException("냉장고 참여자가 아닙니다."))
-                .getType().equals(Type.MANAGER) && !managerChatRoom.getMember().getId().equals(member.getId())){
+    // 채팅방 참여자 여부 확인 (1대1 방은 방 주인 + 냉장고 관리자가 참여자)
+    // 참여자로 남아 있어도 냉장고를 떠난 회원이면 거부한다
+    @Transactional(readOnly = true)
+    public ChatParticipant validateParticipant(UUID memberId, Long roomId, ChatRoomType chatRoomType) {
+        ChatRoom chatRoom = chatRoomRepository.findByIdAndType(roomId, chatRoomType)
+                .orElseThrow(() -> new EntityNotFoundException("해당 채팅방은 존재하지않습니다"));
+        ChatParticipant participant = chatParticipantRepository.findByChatRoomIdAndMemberId(roomId, memberId)
+                .orElseThrow(() -> new AuthorizationServiceException("해당 채팅방에 권한이 없습니다."));
+        if (!fridgeMemberRepository.existsByFridgeAndMember(chatRoom.getFridge(), participant.getMember())) {
             throw new AuthorizationServiceException("해당 채팅방에 권한이 없습니다.");
         }
-    }
-
-    // 공동 구매 채팅방 참여자 여부 확인
-    public void validatePurchaseRoomParticipant(String email, Long roomId){
-        PurchaseChatRoom purchaseChatRoom = purchaseChatRoomRepository.findById(roomId).orElseThrow(() -> new EntityNotFoundException("해당 채팅방은 존재하지않습니다"));
-        Member member = memberRepository.findByEmail(email).orElseThrow(() -> new EntityNotFoundException("회원 정보를 찾을 수 없습니다"));
-
-        // 해당 채팅방 참여자인지
-        if(!chatParticipantRepository.findByPurchaseChatRoomAndMember(purchaseChatRoom, member).isPresent()){
-            throw new AuthorizationServiceException("해당 채팅방에 권한이 없습니다.");
-        };
+        return participant;
     }
 }

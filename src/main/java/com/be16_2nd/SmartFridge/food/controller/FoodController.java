@@ -5,11 +5,11 @@ import com.be16_2nd.SmartFridge.food.dto.*;
 import com.be16_2nd.SmartFridge.food.service.FoodService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 @RestController
 @RequiredArgsConstructor
@@ -20,8 +20,8 @@ public class FoodController {
 
     @PostMapping("/register")
     public ResponseEntity<?> registerFood(@PathVariable("fridgeId") Long fridgeId,
-                                          @RequestBody @Valid FoodCreateDto foodCreateDto) {
-        FoodResDto foodResponse = foodService.registerFood(fridgeId, foodCreateDto);
+                                          @RequestBody List<FoodCreateDto> foodCreateDtoList) {
+        List<FoodResDto> foodResponse = foodService.registerFood(fridgeId, foodCreateDtoList);
         return new ResponseEntity<>(
                 CommonDto.builder()
                         .result(foodResponse)
@@ -33,31 +33,14 @@ public class FoodController {
 
     @GetMapping("/list")
     public ResponseEntity<?> foodList(@PathVariable("fridgeId") Long fridgeId,
-                                         Pageable pageable,
                                          @ModelAttribute FoodSearchDto foodSearchDto,
                                          @RequestParam(required = false) Boolean isShared) {
-        Page<FoodResDto> foodResDtoList = foodService.getFoodsByRole(fridgeId, pageable, foodSearchDto, isShared);
+        List<FoodResDto> foodResDtoList = foodService.getFoodsByRole(fridgeId, foodSearchDto, isShared);
         return new ResponseEntity<>(
                 CommonDto.builder()
                         .result(foodResDtoList)
                         .status_code(HttpStatus.OK.value())
                         .status_message("식품 목록 조회 완료")
-                        .build(),
-                HttpStatus.OK);
-    }
-
-    @GetMapping("/mylist")
-    public ResponseEntity<?> myFoodList(@PathVariable("fridgeId") Long fridgeId,
-                                           Pageable pageable,
-                                           @ModelAttribute FoodSearchDto foodSearchDto,
-                                           @RequestParam(required = false) Boolean isShared) {
-        Page<FoodResDto> foodResDtoList = foodService.getFoodsByRole(fridgeId, pageable, foodSearchDto, isShared);
-
-        return new ResponseEntity<>(
-                CommonDto.builder()
-                        .result(foodResDtoList)
-                        .status_code(HttpStatus.OK.value())
-                        .status_message("내 식품 목록 조회 완료")
                         .build(),
                 HttpStatus.OK);
     }
@@ -76,6 +59,22 @@ public class FoodController {
                 HttpStatus.OK);
     }
 
+    // 다 먹었어요 / 버렸어요: 기록을 남기고 식품을 뺀다. 예: { "result": "소비" }
+    @PostMapping("/finish/{foodId}")
+    public ResponseEntity<?> finishFood(@PathVariable("fridgeId") Long fridgeId,
+                                        @PathVariable("foodId") Long foodId,
+                                        @RequestBody @Valid FoodFinishDto foodFinishDto) {
+        foodService.finishFood(fridgeId, foodId, foodFinishDto);
+        return new ResponseEntity<>(
+                CommonDto.builder()
+                        .result("SUCCESS")
+                        .status_code(HttpStatus.OK.value())
+                        .status_message("식품 처리 완료")
+                        .build(),
+                HttpStatus.OK);
+    }
+
+    // 잘못 등록했어요: 기록 없이 삭제
     @DeleteMapping("/delete/{foodId}")
     public ResponseEntity<?> deleteFood(@PathVariable("fridgeId") Long fridgeId,
                                         @PathVariable("foodId") Long foodId) {
@@ -85,6 +84,20 @@ public class FoodController {
                         .result("SUCCESS")
                         .status_code(HttpStatus.OK.value())
                         .status_message("식품이 성공적으로 삭제되었습니다.")
+                        .build(),
+                HttpStatus.OK);
+    }
+
+    // 여러 식품을 한 번에 다 먹었어요 / 버렸어요 (최대 50개). 예: { "foodIds": [3, 7], "result": "폐기" }
+    @PostMapping("/finish")
+    public ResponseEntity<?> finishFoods(@PathVariable("fridgeId") Long fridgeId,
+                                         @RequestBody @Valid FoodBulkFinishDto foodBulkFinishDto) {
+        FoodBulkResDto result = foodService.finishFoods(fridgeId, foodBulkFinishDto);
+        return new ResponseEntity<>(
+                CommonDto.builder()
+                        .result(result)
+                        .status_code(HttpStatus.OK.value())
+                        .status_message("식품 " + result.getCount() + "개 처리 완료")
                         .build(),
                 HttpStatus.OK);
     }

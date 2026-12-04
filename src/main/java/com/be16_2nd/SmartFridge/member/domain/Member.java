@@ -18,6 +18,9 @@ import java.util.List;
 import java.util.UUID;
 
 @Entity
+@Table(uniqueConstraints = @UniqueConstraint(
+        name = "uk_member_social_type_id",
+        columnNames = {"social_type", "social_id"}))
 @AllArgsConstructor
 @NoArgsConstructor
 @Getter
@@ -32,19 +35,22 @@ public class Member extends BaseTimeEntity {
     private String name;
     @Column(length = 50, unique = true)
     private String email;
+    // 관리자 계정만 사용 (일반 회원은 소셜 로그인 전용이라 null)
     private String password;
 
     @Enumerated(EnumType.STRING)
     @Builder.Default
     private Role role = Role.USER;
 
-    @Enumerated(EnumType.STRING)
-    @Builder.Default
-    private SocialType socialType = SocialType.LOCAL;
-
-    private String socialId;
-
     private String profileImage;
+
+    // 가입한 소셜 계정 (회원 1명 = 소셜 계정 1개, 관리자는 null)
+    @Enumerated(EnumType.STRING)
+    @Column(name = "social_type", length = 20)
+    private SocialType socialType;
+
+    @Column(name = "social_id")
+    private String socialId;
 
     @OneToMany(mappedBy = "member", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
@@ -78,14 +84,6 @@ public class Member extends BaseTimeEntity {
     @Builder.Default
     private List<ChatParticipant> chatParticipants = new ArrayList<>();
 
-    @OneToMany(mappedBy = "member", cascade = CascadeType.ALL, orphanRemoval = true)
-    @Builder.Default
-    private List<IsRead> isReads = new ArrayList<>();
-
-    @OneToMany(mappedBy = "member", cascade = CascadeType.ALL, orphanRemoval = true)
-    @Builder.Default
-    private List<ManagerChatRoom> managerChatRooms = new ArrayList<>();
-
     @OneToMany(mappedBy = "receiver", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<Notification> notifications = new ArrayList<>();
@@ -96,12 +94,7 @@ public class Member extends BaseTimeEntity {
 
     @OneToMany(mappedBy = "creator", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
-    private List<PurchaseChatRoom> purchaseChatRooms = new ArrayList<>();
-
-
-    public void updatePw(String password) {
-        this.password = password;
-    }
+    private List<PurchasePost> purchasePosts = new ArrayList<>();
 
     public void updateName(String name){
         this.name = name;

@@ -1,8 +1,9 @@
 package com.be16_2nd.SmartFridge.notification.service;
 
+import com.be16_2nd.SmartFridge.common.auth.AuthMember;
 import com.be16_2nd.SmartFridge.post.domain.Post;
 import com.be16_2nd.SmartFridge.post.domain.PostComment;
-import com.be16_2nd.SmartFridge.chat.domain.PurchaseChatRoom;
+import com.be16_2nd.SmartFridge.chat.domain.PurchasePost;
 import com.be16_2nd.SmartFridge.common.service.FridgeAccessValidator;
 import com.be16_2nd.SmartFridge.food.domain.Food;
 import com.be16_2nd.SmartFridge.fridge.domain.Fridge;
@@ -12,6 +13,7 @@ import com.be16_2nd.SmartFridge.fridge.repository.FridgeMemberRepository;
 import com.be16_2nd.SmartFridge.inquiry.domain.Inquiry;
 import com.be16_2nd.SmartFridge.inquiryComment.domain.InquiryComment;
 import com.be16_2nd.SmartFridge.member.domain.Member;
+import com.be16_2nd.SmartFridge.member.repository.MemberRepository;
 import com.be16_2nd.SmartFridge.notification.domain.Notification;
 import com.be16_2nd.SmartFridge.notification.domain.NotificationSettingType;
 import com.be16_2nd.SmartFridge.notification.domain.NotificationType;
@@ -27,6 +29,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -43,6 +46,7 @@ public class NotificationService {
     private final NotificationSettingService notificationSettingService;
     private final FridgeAccessValidator fridgeAccessValidator;
     private final FridgeMemberRepository fridgeMemberRepository;
+    private final MemberRepository memberRepository;
 
     public void create(Member sender, Member receiver,
                               NotificationType notificationType, Object entity) {
@@ -98,14 +102,6 @@ public class NotificationService {
                 targetId = fridge.getId();
                 break;
 
-            case NEW_FOOD:
-                Food food = (Food) entity;
-                content = sender.getName() + "님이 새로운 식품 '" + food.getName() + "'을(를) 등록했습니다.";
-                targetType = TargetType.FOOD;
-                targetId = food.getId();
-                fridge = food.getFridge();
-                break;
-
             case NEW_ANNOUNCEMENT:
                 Post post = (Post) entity;
                 content = post.getFridge().getFridgeName() + "에 " +
@@ -128,9 +124,10 @@ public class NotificationService {
                 content = sender.getName() + "님이 새로운 문의를 등록했습니다.";
                 targetType = TargetType.INQUIRY;
                 targetId = inquiry.getInquiryId();
+                fridge = inquiry.getFridge();
                 break;
 
-            case ADMIN_REPLY:
+            case ADMIN_REPLY, ADMIN_REPLY_UPDATED:
                 InquiryComment inquiryComment = (InquiryComment) entity;
                 content = notificationType.getDescription();
                 targetType = TargetType.INQUIRY;
@@ -138,10 +135,10 @@ public class NotificationService {
                 break;
 
             case ROOM_FULL, ROOM_CLOSED:
-                PurchaseChatRoom purchaseChatRoom2 = (PurchaseChatRoom) entity;
-                content = "'" + purchaseChatRoom2.getTitle() + "'" + notificationType.getDescription();
+                PurchasePost purchasePost = (PurchasePost) entity;
+                content = "'" + purchasePost.getTitle() + "'" + notificationType.getDescription();
                 targetType = TargetType.CHAT;
-                targetId = purchaseChatRoom2.getId();
+                targetId = purchasePost.getChatRoom().getId();
                 break;
 
             default:
@@ -187,7 +184,7 @@ public class NotificationService {
         if (isActive) {
             Long fridgeId = (notification.getFridge() != null) ? notification.getFridge().getId() : null;
 
-            notificationPublisher.publish(fridgeId, receiver.getEmail()
+            notificationPublisher.publish(fridgeId, receiver.getId()
                     , notification.getContent(), notification.getNotificationType().name());
         }
     }
@@ -229,7 +226,8 @@ public class NotificationService {
     
     // 알림 삭제
     public void deleteNotification(Long notificationId) {
-        Notification notification = notificationRepository.findById(notificationId)
+        // 본인 알림만 삭제 가능 (다른 사용자의 알림 id 는 존재하지 않는 알림으로 처리)
+        Notification notification = notificationRepository.findByIdAndReceiver(notificationId, getCurrentMember())
                 .orElseThrow(() -> new EntityNotFoundException("존재하지 않는 알림입니다."));
         notificationRepository.delete(notification);
     }
@@ -238,15 +236,18 @@ public class NotificationService {
     public void readNotification(List<NotificationReadReqDto> notificationReadReqDtoList) {
 
         if (!notificationReadReqDtoList.isEmpty()) {
+            List<Long> notificationIds = notificationReadReqDtoList.stream()
+                    .map(dto -> dto.notificationId)
+                    .toList();
 
-            for (NotificationReadReqDto dto : notificationReadReqDtoList) {
-                Notification notification = notificationRepository.findById(dto.notificationId)
-                                        .orElseThrow(() -> new EntityNotFoundException("존재하지 않는 알림입니다."));
-
-                // 읽음 처리 (isRead : false -> true)
-                notification.setRead(true);
-            }
+            // 본인 알림 중 안 읽은 것만 벌크 UPDATE 1번으로 읽음 처리
+            notificationRepository.markAsRead(notificationIds, getCurrentMember());
         }
+    }
+
+    private Member getCurrentMember() {
+        return memberRepository.findById(AuthMember.currentId())
+                .orElseThrow(() -> new EntityNotFoundException("없는 사용자입니다."));
     }
 
     // 알림 배지에 표시할 최신 5개 알림

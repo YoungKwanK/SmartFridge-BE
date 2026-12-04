@@ -1,48 +1,108 @@
-name: deploy backend
+name: backend CI
 
+# PR: 테스트만 실행
+# main push: 테스트 후 이미지를 GHCR에 올린다. 서버 반영은 Argo CD가 맡는다
 on:
+  pull_request:
+    branches:
+      - develop
+      - main
   push:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
-  build-and-deploy:
+  test:
     runs-on: ubuntu-latest
-    steps:
-      - name: checkout github
-        uses: actions/checkout@v2
-      
-      - name: install kubectl
-        uses: azure/setup-kubectl@v3
-        with:
-          version: "v1.25.9"
-        id: install
-        
-      - name: configure aws
-        uses: aws-actions/configure-aws-credentials@v1
-        with:
-          aws-access-key-id: ${{ secrets.AWS_KEY }}
-          aws-secret-access-key:  ${{ secrets.AWS_SECRET }}
-          aws-region: ap-northeast-2
-
-      - name: update cluster infomation
-        run: aws eks update-kubeconfig --name 5team-cluster --region ap-northeast-2
-
-      - name: Login to ECR
-        id: login-ecr
-        uses: aws-actions/amazon-ecr-login@v1
-
-      - name: build and push docker image to ecr
+    timeout-minutes: 20
+    services:
+      mariadb:
+        image: mariadb:11.8
         env:
-          REGISTRY: 346903264902.dkr.ecr.ap-northeast-2.amazonaws.com
-          REPOSITORY: 5team/smartfridge
-          IMAGE_TAG: latest
-        run: |
-          docker build \
-          -t $REGISTRY/$REPOSITORY:$IMAGE_TAG \
-          .
-          docker push $REGISTRY/$REPOSITORY:$IMAGE_TAG
+          MARIADB_ROOT_PASSWORD: ci-password
+          MARIADB_DATABASE: smartfridge
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+      rabbitmq:
+        image: rabbitmq:3
+        ports:
+          - 5672:5672
+        options: >-
+          --health-cmd="rabbitmq-diagnostics -q check_port_connectivity"
+          --health-interval=10s --health-timeout=10s --health-retries=20
+    steps:
+      - uses: actions/checkout@v7
 
-      - name: eks kubectl apply
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: 테스트용 JWT 키 만들기 (실행할 때마다 새로)
         run: |
-          kubectl rollout restart deployment smartfridge-depl -n 5team
+          for name in AT_KEY RT_KEY; do
+            value=$(openssl rand -base64 64 | tr -d '[:space:]')
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
+
+      - name: 테스트
+        env:
+          SPRING_PROFILES_ACTIVE: ci
+          TZ: Asia/Seoul
+        run: |
+          chmod +x gradlew
+          ./gradlew test --no-daemon
+
+      - name: 실패한 테스트 보고서 올리기
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-report
+          path: build/reports/tests/test
+          retention-days: 7
+
+  image:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 이미지 빌드 후 GHCR에 push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          tags: ghcr.io/youngkwank/smartfridge-be:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
