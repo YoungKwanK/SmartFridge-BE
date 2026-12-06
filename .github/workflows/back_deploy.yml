@@ -106,3 +106,54 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  # 배포 저장소(Chanjin629/SmartFridge-deploy)의 이미지 태그를 바꿔 push한다. Argo CD가 보고 서버에 반영한다
+  # DEPLOY_KEY: 배포 저장소에 쓰기 허용 Deploy key로 등록된 공개 키의 짝(개인 키)
+  deploy:
+    needs: image
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    concurrency:
+      group: deploy-repo
+      cancel-in-progress: false
+    steps:
+      - name: 배포 저장소 받기
+        uses: actions/checkout@v7
+        with:
+          repository: Chanjin629/SmartFridge-deploy
+          ref: main
+          ssh-key: ${{ secrets.DEPLOY_KEY }}
+          path: deploy
+
+      - name: 이미지 태그 변경 후 push
+        working-directory: deploy
+        env:
+          TAG: ${{ github.sha }}
+          FILE: charts/smartfridge/values.yaml
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # 프론트 CI가 같은 저장소에 동시에 push하면 거절되므로, 최신을 받아 다시 시도한다
+          for i in 1 2 3 4 5; do
+            git fetch -q origin main
+            git reset -q --hard origin/main
+            # yq -i는 빈 줄을 지우므로, yq로 줄 번호만 찾고 그 줄만 바꾼다
+            line=$(yq '.app.image.tag | line' "$FILE")
+            sed -i "${line}s/^\( *tag:\).*/\1 ${TAG}/" "$FILE"
+            if git diff --quiet; then
+              echo "이미 $TAG 로 되어 있다"
+              exit 0
+            fi
+            git commit -q -am "[배포] backend ${TAG::7}"
+            if git push -q origin HEAD:main; then
+              echo "app.image.tag = $TAG"
+              exit 0
+            fi
+            echo "push 거절, 다시 시도 ($i/5)"
+            sleep $((i * 5))
+          done
+          echo "push 5번 실패"
+          exit 1
