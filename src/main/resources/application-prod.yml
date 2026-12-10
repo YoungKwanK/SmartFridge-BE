@@ -100,6 +100,21 @@ management:
     health:
       probes:
         enabled: true
+        # 8080에 /livez·/readyz를 둔다. 관리 포트를 8081로 나눈 뒤에도 프로브는 이 경로로 8080을 본다
+        add-additional-paths: true
+  # 로컬 monitoring 프로필과 같은 메트릭 설정 (Grafana 대시보드 쿼리가 이 태그를 쓴다)
+  metrics:
+    tags:
+      application: smartfridge
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+
+# 콘솔 로그를 JSON(logstash 형식)으로 남긴다. Alloy가 Pod 로그를 읽어 Loki로 보낸다
+logging:
+  structured:
+    format:
+      console: logstash
 
 # 운영에서는 Swagger UI와 API 문서를 열지 않는다
 springdoc:
