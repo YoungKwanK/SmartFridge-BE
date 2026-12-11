@@ -1,5 +1,6 @@
 package com.be16_2nd.SmartFridge.common.service;
 
+import com.be16_2nd.SmartFridge.common.exception.ErrorCode;
 import com.be16_2nd.SmartFridge.common.auth.AuthMember;
 import com.be16_2nd.SmartFridge.fridge.domain.Fridge;
 import com.be16_2nd.SmartFridge.fridge.domain.FridgeMember;
@@ -9,9 +10,7 @@ import com.be16_2nd.SmartFridge.fridge.repository.FridgeRepository;
 import com.be16_2nd.SmartFridge.member.domain.Member;
 import com.be16_2nd.SmartFridge.member.domain.Role;
 import com.be16_2nd.SmartFridge.member.repository.MemberRepository;
-import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
@@ -24,19 +23,19 @@ public class FridgeAccessValidator {
 
     public FridgeContext validate(Long fridgeId) {
         Member member = memberRepository.findById(AuthMember.currentId())
-                .orElseThrow(() -> new EntityNotFoundException("없는 사용자입니다."));
+                .orElseThrow(ErrorCode.MEMBER_NOT_FOUND::exception);
 
         if (member.getRole() == Role.ADMIN) {
             Fridge fridge = fridgeRepository.findById(fridgeId)
-                    .orElseThrow(() -> new EntityNotFoundException("냉장고를 찾을 수 없습니다."));
+                    .orElseThrow(ErrorCode.FRIDGE_NOT_FOUND::exception);
             return new FridgeContext(fridge, member, Type.MANAGER);
         }
 
         Fridge fridge = fridgeRepository.findById(fridgeId)
-                .orElseThrow(() -> new EntityNotFoundException("없는 냉장고입니다."));
+                .orElseThrow(ErrorCode.FRIDGE_NOT_FOUND::exception);
 
         FridgeMember fridgeMember = fridgeMemberRepository.findByFridgeAndMember(fridge, member)
-                .orElseThrow(() -> new AccessDeniedException("이 냉장고에 대한 접근 권한이 없습니다."));
+                .orElseThrow(ErrorCode.FRIDGE_ACCESS_DENIED::exception);
 
         return new FridgeContext(fridge, member, fridgeMember.getType());
     }

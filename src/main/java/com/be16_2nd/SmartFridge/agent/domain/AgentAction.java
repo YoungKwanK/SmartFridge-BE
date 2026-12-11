@@ -1,5 +1,7 @@
 package com.be16_2nd.SmartFridge.agent.domain;
 
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
+import com.be16_2nd.SmartFridge.common.exception.ErrorCode;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -79,10 +81,10 @@ public class AgentAction {
 
     public static AgentAction propose(Long fridgeId, UUID memberId, AgentActionType type, List<Long> foodIds, LocalDateTime now) {
         if (foodIds == null || foodIds.isEmpty()) {
-            throw new IllegalArgumentException("제안할 식품이 없어요.");
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "제안할 식품이 없어요.");
         }
         if (type == AgentActionType.DELETE && foodIds.size() != 1) {
-            throw new IllegalArgumentException("잘못 등록한 식품 삭제는 한 번에 1개만 제안할 수 있어요.");
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "잘못 등록한 식품 삭제는 한 번에 1개만 제안할 수 있어요.");
         }
         return new AgentAction(fridgeId, memberId, type, foodIds, now);
     }

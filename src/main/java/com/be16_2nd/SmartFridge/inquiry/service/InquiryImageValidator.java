@@ -1,5 +1,7 @@
 package com.be16_2nd.SmartFridge.inquiry.service;
 
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
+import com.be16_2nd.SmartFridge.common.exception.ErrorCode;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -30,11 +32,11 @@ final class InquiryImageValidator {
         }
 
         if (keptImageCount + images.size() > MAX_IMAGES) {
-            throw new IllegalArgumentException("이미지는 최대 " + MAX_IMAGES + "장까지 첨부할 수 있습니다.");
+            throw new BusinessException(ErrorCode.INVALID_IMAGE, "이미지는 최대 " + MAX_IMAGES + "장까지 첨부할 수 있습니다.");
         }
         for (MultipartFile image : images) {
             if (image.getSize() > MAX_IMAGE_BYTES) {
-                throw new IllegalArgumentException("이미지는 1장당 " + (MAX_IMAGE_BYTES / 1024 / 1024) + "MB 이하만 올릴 수 있습니다.");
+                throw new BusinessException(ErrorCode.INVALID_IMAGE, "이미지는 1장당 " + (MAX_IMAGE_BYTES / 1024 / 1024) + "MB 이하만 올릴 수 있습니다.");
             }
             validateSignature(image);
         }
@@ -46,14 +48,14 @@ final class InquiryImageValidator {
         try {
             b = image.getBytes();
         } catch (IOException e) {
-            throw new IllegalArgumentException("이미지를 읽을 수 없습니다.");
+            throw new BusinessException(ErrorCode.INVALID_IMAGE, "이미지를 읽을 수 없습니다.");
         }
         boolean allowed = startsWith(b, 0, 0xFF, 0xD8, 0xFF)
                 || startsWith(b, 0, 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A)
                 || startsWith(b, 0, 'G', 'I', 'F', '8')
                 || (startsWith(b, 0, 'R', 'I', 'F', 'F') && startsWith(b, 8, 'W', 'E', 'B', 'P'));
         if (!allowed) {
-            throw new IllegalArgumentException("jpg, png, gif, webp 이미지만 올릴 수 있습니다.");
+            throw new BusinessException(ErrorCode.INVALID_IMAGE, "jpg, png, gif, webp 이미지만 올릴 수 있습니다.");
         }
     }
 

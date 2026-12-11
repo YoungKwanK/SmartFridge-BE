@@ -1,5 +1,7 @@
 package com.be16_2nd.SmartFridge.chat.service;
 
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
+import com.be16_2nd.SmartFridge.common.exception.ErrorCode;
 import com.be16_2nd.SmartFridge.chat.domain.ChatRoomType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -47,7 +49,7 @@ public class ChatImageService {
             return new ArrayList<>();
         }
         if (imageFiles.size() > MAX_IMAGES_PER_MESSAGE) {
-            throw new IllegalArgumentException("이미지는 한 번에 " + MAX_IMAGES_PER_MESSAGE + "장까지 올릴 수 있습니다.");
+            throw new BusinessException(ErrorCode.INVALID_IMAGE, "이미지는 한 번에 " + MAX_IMAGES_PER_MESSAGE + "장까지 올릴 수 있습니다.");
         }
 
         // 모두 검증한 뒤 업로드 (중간에 실패해서 일부만 올라가는 것을 줄인다)
@@ -55,7 +57,7 @@ public class ChatImageService {
         List<byte[]> contents = new ArrayList<>();
         for (MultipartFile imageFile : imageFiles) {
             if (imageFile.isEmpty() || imageFile.getSize() > MAX_IMAGE_BYTES) {
-                throw new IllegalArgumentException("이미지는 1장당 " + (MAX_IMAGE_BYTES / 1024 / 1024) + "MB 이하만 올릴 수 있습니다.");
+                throw new BusinessException(ErrorCode.INVALID_IMAGE, "이미지는 1장당 " + (MAX_IMAGE_BYTES / 1024 / 1024) + "MB 이하만 올릴 수 있습니다.");
             }
             byte[] bytes = readBytes(imageFile);
             types.add(ImageType.detect(bytes));
@@ -80,13 +82,13 @@ public class ChatImageService {
     // 메시지에 담긴 이미지 URL 이 이 채팅방 경로로 업로드된 이미지인지 확인
     public void validateImageUrls(ChatRoomType type, Long roomId, List<String> imageUrls) {
         if (imageUrls.size() > MAX_IMAGES_PER_MESSAGE) {
-            throw new IllegalArgumentException("이미지는 한 메시지에 " + MAX_IMAGES_PER_MESSAGE + "장까지 보낼 수 있습니다.");
+            throw new BusinessException(ErrorCode.INVALID_IMAGE, "이미지는 한 메시지에 " + MAX_IMAGES_PER_MESSAGE + "장까지 보낼 수 있습니다.");
         }
         String allowedPrefix = urlOf(keyPrefix(type, roomId));
         for (String url : imageUrls) {
             if (url == null || !url.startsWith(allowedPrefix) || url.contains("..")
                     || url.substring(allowedPrefix.length()).contains("/")) {
-                throw new IllegalArgumentException("이 채팅방에 업로드된 이미지만 보낼 수 있습니다.");
+                throw new BusinessException(ErrorCode.INVALID_IMAGE, "이 채팅방에 업로드된 이미지만 보낼 수 있습니다.");
             }
         }
     }
@@ -138,7 +140,7 @@ public class ChatImageService {
         try {
             return file.getBytes();
         } catch (IOException e) {
-            throw new IllegalArgumentException("이미지를 읽을 수 없습니다.");
+            throw new BusinessException(ErrorCode.INVALID_IMAGE, "이미지를 읽을 수 없습니다.");
         }
     }
 
@@ -162,7 +164,7 @@ public class ChatImageService {
             if (startsWith(b, 0, 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A)) return PNG;
             if (startsWith(b, 0, 'G', 'I', 'F', '8')) return GIF;
             if (startsWith(b, 0, 'R', 'I', 'F', 'F') && startsWith(b, 8, 'W', 'E', 'B', 'P')) return WEBP;
-            throw new IllegalArgumentException("jpg, png, gif, webp 이미지만 올릴 수 있습니다.");
+            throw new BusinessException(ErrorCode.INVALID_IMAGE, "jpg, png, gif, webp 이미지만 올릴 수 있습니다.");
         }
 
         private static boolean startsWith(byte[] b, int offset, int... signature) {

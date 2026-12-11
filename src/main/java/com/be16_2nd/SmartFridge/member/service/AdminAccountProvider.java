@@ -1,8 +1,8 @@
 package com.be16_2nd.SmartFridge.member.service;
 
+import com.be16_2nd.SmartFridge.common.exception.ErrorCode;
 import com.be16_2nd.SmartFridge.member.domain.Member;
 import com.be16_2nd.SmartFridge.member.repository.MemberRepository;
-import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -19,6 +19,6 @@ public class AdminAccountProvider {
 
     public Member getAdmin() {
         return memberRepository.findByEmail(adminEmail)
-                .orElseThrow(() -> new EntityNotFoundException("등록되지 않은 관리자입니다."));
+                .orElseThrow(ErrorCode.ADMIN_NOT_FOUND::exception);
     }
 }

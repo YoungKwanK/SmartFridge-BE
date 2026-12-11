@@ -1,5 +1,7 @@
 package com.be16_2nd.SmartFridge.food.service;
 
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
+import com.be16_2nd.SmartFridge.common.exception.ErrorCode;
 import com.be16_2nd.SmartFridge.common.service.FridgeAccessValidator;
 import com.be16_2nd.SmartFridge.fridge.domain.Type;
 import com.be16_2nd.SmartFridge.food.domain.Food;
@@ -8,14 +10,12 @@ import com.be16_2nd.SmartFridge.food.dto.*;
 import com.be16_2nd.SmartFridge.food.repository.FoodHistoryRepository;
 import com.be16_2nd.SmartFridge.food.repository.FoodRepository;
 import com.be16_2nd.SmartFridge.member.domain.Member;
-import jakarta.persistence.EntityNotFoundException;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -43,10 +43,10 @@ public class FoodService {
 
     public List<FoodResDto> registerFood(Long fridgeId, List<FoodCreateDto> foodCreateDtoList) {
         if (foodCreateDtoList == null || foodCreateDtoList.isEmpty()) {
-            throw new IllegalArgumentException("등록할 식품이 없습니다.");
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "등록할 식품이 없습니다.");
         }
         if (foodCreateDtoList.size() > MAX_REGISTER_COUNT) {
-            throw new IllegalArgumentException("식품은 한 번에 최대 " + MAX_REGISTER_COUNT + "개까지 등록할 수 있습니다.");
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "식품은 한 번에 최대 " + MAX_REGISTER_COUNT + "개까지 등록할 수 있습니다.");
         }
 
         // 등록은 목록으로 받아 @Valid가 적용되지 않으므로 여기서 확인한다
@@ -97,7 +97,7 @@ public class FoodService {
     // 수량이 0개 이하인 식품은 두지 않는다. 다 먹었거나 버렸다면 정리하기(finish)로 뺀다.
     private void validateQuantity(Integer quantity) {
         if (quantity == null || quantity < 1) {
-            throw new IllegalArgumentException("수량은 1개 이상이어야 해요. 다 먹었거나 버렸다면 정리하기를 이용해 주세요.");
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "수량은 1개 이상이어야 해요. 다 먹었거나 버렸다면 정리하기를 이용해 주세요.");
         }
     }
 
@@ -111,7 +111,7 @@ public class FoodService {
     // 다 먹었거나 버린 식품을 기록으로 남기고 냉장고에서 뺀다.
     public void finishFood(Long fridgeId, Long foodId, FoodFinishDto foodFinishDto) {
         if (foodFinishDto == null || foodFinishDto.getResult() == null) {
-            throw new IllegalArgumentException("처리 결과(소비 또는 폐기)를 선택해 주세요.");
+            throw new BusinessException(ErrorCode.FOOD_FINISH_RESULT_REQUIRED);
         }
         FridgeAccessValidator.FridgeContext context = fridgeAccessValidator.validate(fridgeId);
         Food food = findHandleableFood(context, fridgeId, foodId);
@@ -126,7 +126,7 @@ public class FoodService {
      */
     public FoodBulkResDto finishFoods(Long fridgeId, FoodBulkFinishDto dto) {
         if (dto == null || dto.getResult() == null) {
-            throw new IllegalArgumentException("처리 결과(소비 또는 폐기)를 선택해 주세요.");
+            throw new BusinessException(ErrorCode.FOOD_FINISH_RESULT_REQUIRED);
         }
         List<Long> foodIds = validateBulkIds(dto.getFoodIds());
         FridgeAccessValidator.FridgeContext context = fridgeAccessValidator.validate(fridgeId);
@@ -156,14 +156,14 @@ public class FoodService {
     // 비어 있거나 너무 많은 요청을 막고, 같은 식품이 두 번 들어오면 한 번만 남긴다 (요청 순서 유지)
     private List<Long> validateBulkIds(List<Long> foodIds) {
         if (foodIds == null || foodIds.isEmpty()) {
-            throw new IllegalArgumentException("처리할 식품을 선택해 주세요.");
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "처리할 식품을 선택해 주세요.");
         }
         if (foodIds.stream().anyMatch(Objects::isNull)) {
-            throw new IllegalArgumentException("식품 ID가 비어 있어요.");
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "식품 ID가 비어 있어요.");
         }
         List<Long> distinctIds = foodIds.stream().distinct().toList();
         if (distinctIds.size() > MAX_BULK_FINISH_COUNT) {
-            throw new IllegalArgumentException("식품은 한 번에 최대 " + MAX_BULK_FINISH_COUNT + "개까지 처리할 수 있어요.");
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "식품은 한 번에 최대 " + MAX_BULK_FINISH_COUNT + "개까지 처리할 수 있어요.");
         }
         return distinctIds;
     }
@@ -178,7 +178,7 @@ public class FoodService {
 
         List<Long> missingIds = foodIds.stream().filter(id -> !foundById.containsKey(id)).toList();
         if (!missingIds.isEmpty()) {
-            throw new EntityNotFoundException("식품을 찾을 수 없습니다. ID: " + missingIds);
+            throw new BusinessException(ErrorCode.FOOD_NOT_FOUND, "식품을 찾을 수 없어요. ID: " + missingIds);
         }
 
         List<Food> foods = foodIds.stream().map(foundById::get).toList();
@@ -199,7 +199,7 @@ public class FoodService {
      */
     private Food findHandleableFood(FridgeAccessValidator.FridgeContext context, Long fridgeId, Long foodId) {
         Food food = foodRepository.findById(foodId)
-                .orElseThrow(() -> new EntityNotFoundException("식품을 찾을 수 없습니다. ID: " + foodId));
+                .orElseThrow(() -> new BusinessException(ErrorCode.FOOD_NOT_FOUND, "식품을 찾을 수 없어요. ID: " + foodId));
         checkHandleable(context, fridgeId, food);
         return food;
     }
@@ -207,10 +207,10 @@ public class FoodService {
     // 단건·일괄 처리가 함께 쓰는 검사: 이 냉장고의 식품인지, 요청한 회원이 다룰 수 있는지
     private void checkHandleable(FridgeAccessValidator.FridgeContext context, Long fridgeId, Food food) {
         if (!food.getFridge().getId().equals(fridgeId)) {
-            throw new IllegalArgumentException("해당 냉장고에 존재하지 않는 식품입니다. ID: " + food.getId());
+            throw new BusinessException(ErrorCode.FOOD_NOT_IN_FRIDGE, "이 냉장고에 없는 식품이에요. ID: " + food.getId());
         }
         if (!canHandle(context, food)) {
-            throw new AccessDeniedException("다른 멤버의 비공유 식품은 수정하거나 삭제할 수 없습니다: " + food.getName());
+            throw new BusinessException(ErrorCode.FOOD_NOT_EDITABLE, "다른 멤버의 비공유 식품은 수정하거나 삭제할 수 없어요: " + food.getName());
         }
     }
 

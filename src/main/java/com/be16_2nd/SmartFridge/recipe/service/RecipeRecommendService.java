@@ -1,5 +1,7 @@
 package com.be16_2nd.SmartFridge.recipe.service;
 
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
+import com.be16_2nd.SmartFridge.common.exception.ErrorCode;
 import com.be16_2nd.SmartFridge.common.service.FridgeAccessValidator;
 import com.be16_2nd.SmartFridge.food.domain.Food;
 import com.be16_2nd.SmartFridge.food.repository.FoodRepository;
@@ -17,7 +19,6 @@ import com.be16_2nd.SmartFridge.recipe.repository.RecipeIngredientRepository;
 import com.be16_2nd.SmartFridge.recipe.repository.RecipeMatch;
 import com.be16_2nd.SmartFridge.recipe.repository.RecipePickMatch;
 import com.be16_2nd.SmartFridge.recipe.repository.RecipeRepository;
-import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.PageRequest;
@@ -216,7 +217,7 @@ public class RecipeRecommendService {
     public RecipeDetailResDto detail(Long fridgeId, Long recipeId) {
         FridgeAccessValidator.FridgeContext context = fridgeAccessValidator.validate(fridgeId);
         Recipe recipe = recipeRepository.findById(recipeId)
-                .orElseThrow(() -> new EntityNotFoundException("레시피를 찾을 수 없습니다."));
+                .orElseThrow(ErrorCode.RECIPE_NOT_FOUND::exception);
         OwnedIngredients owned = findOwnedIngredients(fridgeId, context);
 
         List<RecipeDetailResDto.IngredientItem> items = new ArrayList<>();
@@ -313,7 +314,7 @@ public class RecipeRecommendService {
             return DEFAULT_SIZE;
         }
         if (size < 1 || size > MAX_SIZE) {
-            throw new IllegalArgumentException("추천 개수는 1에서 " + MAX_SIZE + " 사이로 입력해 주세요.");
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "추천 개수는 1에서 " + MAX_SIZE + " 사이로 입력해 주세요.");
         }
         return size;
     }
@@ -323,7 +324,7 @@ public class RecipeRecommendService {
             return 0;
         }
         if (page < 0) {
-            throw new IllegalArgumentException("페이지 번호는 0 이상으로 입력해 주세요.");
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "페이지 번호는 0 이상으로 입력해 주세요.");
         }
         return page;
     }
@@ -334,10 +335,10 @@ public class RecipeRecommendService {
     static String toLikeKeyword(String keyword) {
         String compact = keyword == null ? "" : keyword.replaceAll("\\s+", "");
         if (compact.isEmpty()) {
-            throw new IllegalArgumentException("검색어를 입력해 주세요.");
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "검색어를 입력해 주세요.");
         }
         if (compact.length() > MAX_KEYWORD_LENGTH) {
-            throw new IllegalArgumentException("검색어는 " + MAX_KEYWORD_LENGTH + "자 이하로 입력해 주세요.");
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "검색어는 " + MAX_KEYWORD_LENGTH + "자 이하로 입력해 주세요.");
         }
         return compact.replace("!", "!!").replace("%", "!%").replace("_", "!_");
     }
@@ -346,10 +347,10 @@ public class RecipeRecommendService {
         Set<Long> ids = ingredientIds == null ? Set.of()
                 : ingredientIds.stream().filter(Objects::nonNull).collect(Collectors.toCollection(LinkedHashSet::new));
         if (ids.isEmpty()) {
-            throw new IllegalArgumentException("재료를 하나 이상 골라 주세요.");
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "재료를 하나 이상 골라 주세요.");
         }
         if (ids.size() > MAX_SELECTED_INGREDIENTS) {
-            throw new IllegalArgumentException("재료는 " + MAX_SELECTED_INGREDIENTS + "개까지 고를 수 있습니다.");
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "재료는 " + MAX_SELECTED_INGREDIENTS + "개까지 고를 수 있습니다.");
         }
         return ids;
     }

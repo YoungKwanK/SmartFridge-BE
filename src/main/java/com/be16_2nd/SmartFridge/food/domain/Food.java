@@ -1,5 +1,7 @@
 package com.be16_2nd.SmartFridge.food.domain;
 
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
+import com.be16_2nd.SmartFridge.common.exception.ErrorCode;
 import com.be16_2nd.SmartFridge.food.dto.FoodUpdateDto;
 import com.be16_2nd.SmartFridge.fridge.domain.Fridge;
 import com.be16_2nd.SmartFridge.member.domain.Member;
@@ -61,12 +63,12 @@ public class Food {
      */
     public static LocalDateTime expirationOf(LocalDate date, Integer hour, Integer minute) {
         if (date == null) {
-            throw new IllegalArgumentException("유통기한 날짜는 필수입니다.");
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "유통기한 날짜는 필수입니다.");
         }
         int h = hour != null ? hour : DEFAULT_EXPIRATION_HOUR;
         int m = minute != null ? minute : DEFAULT_EXPIRATION_MINUTE;
         if (h < 0 || h > 23 || m < 0 || m > 59) {
-            throw new IllegalArgumentException("유통기한 시각은 0시 0분부터 23시 59분 사이로 입력해 주세요.");
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "유통기한 시각은 0시 0분부터 23시 59분 사이로 입력해 주세요.");
         }
         return date.atTime(h, m);
     }

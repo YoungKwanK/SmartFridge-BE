@@ -1,5 +1,7 @@
 package com.be16_2nd.SmartFridge.post.service;
 
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
+import com.be16_2nd.SmartFridge.common.exception.ErrorCode;
 import com.be16_2nd.SmartFridge.common.service.FridgeAccessValidator;
 import com.be16_2nd.SmartFridge.common.service.FridgeAccessValidator.FridgeContext;
 import com.be16_2nd.SmartFridge.post.domain.Post;
@@ -11,11 +13,9 @@ import com.be16_2nd.SmartFridge.post.repository.PostRepository;
 import com.be16_2nd.SmartFridge.member.domain.Member;
 import com.be16_2nd.SmartFridge.notification.domain.NotificationType;
 import com.be16_2nd.SmartFridge.notification.service.NotificationService;
-import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,10 +34,10 @@ public class PostCommentService {
         Member member = context.member();
 
         Post post = postRepository.findById(postId)
-                .orElseThrow(() -> new EntityNotFoundException("없는 게시글입니다."));
+                .orElseThrow(ErrorCode.POST_NOT_FOUND::exception);
 
         if (!post.getFridge().getId().equals(fridgeId)) {
-            throw new AccessDeniedException("해당 냉장고의 게시글이 아닙니다.");
+            throw new BusinessException(ErrorCode.POST_NOT_IN_FRIDGE);
         }
 
         PostComment postComment = createDto.fromEntity(post, member);
@@ -66,14 +66,14 @@ public class PostCommentService {
         Member member = context.member();
 
         PostComment postComment = postCommentRepository.findById(commentId)
-                .orElseThrow(() -> new EntityNotFoundException("없는 댓글입니다."));
+                .orElseThrow(ErrorCode.COMMENT_NOT_FOUND::exception);
 
         if (!postComment.getPost().getId().equals(postId) || !postComment.getPost().getFridge().getId().equals(fridgeId)) {
-            throw new AccessDeniedException("잘못된 접근입니다.");
+            throw new BusinessException(ErrorCode.POST_NOT_IN_FRIDGE);
         }
 
         if (!postComment.getMember().getId().equals(member.getId())) {
-            throw new AccessDeniedException("댓글 수정 권한이 없습니다.");
+            throw new BusinessException(ErrorCode.COMMENT_FORBIDDEN);
         }
 
         postComment.update(newContent);
@@ -86,14 +86,14 @@ public class PostCommentService {
         Member member = context.member();
 
         PostComment postComment = postCommentRepository.findById(commentId)
-                .orElseThrow(() -> new EntityNotFoundException("없는 댓글입니다."));
+                .orElseThrow(ErrorCode.COMMENT_NOT_FOUND::exception);
 
         if (!postComment.getPost().getId().equals(postId) || !postComment.getPost().getFridge().getId().equals(fridgeId)) {
-            throw new AccessDeniedException("잘못된 접근입니다.");
+            throw new BusinessException(ErrorCode.POST_NOT_IN_FRIDGE);
         }
 
         if (!postComment.getMember().getId().equals(member.getId())) {
-            throw new AccessDeniedException("댓글 삭제 권한이 없습니다.");
+            throw new BusinessException(ErrorCode.COMMENT_FORBIDDEN);
         }
 
         Post post = postComment.getPost();

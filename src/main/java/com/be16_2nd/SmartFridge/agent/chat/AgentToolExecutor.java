@@ -1,5 +1,6 @@
 package com.be16_2nd.SmartFridge.agent.chat;
 
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
 import com.anthropic.core.JsonValue;
 import com.anthropic.core.ObjectMappers;
 import com.be16_2nd.SmartFridge.agent.dto.AgentActionResDto;
@@ -71,7 +72,7 @@ public class AgentToolExecutor {
                 case AgentTools.PROPOSE_DELETE -> proposeDelete(fridgeId, input.convert(FoodIdInput.class));
                 default -> ToolOutcome.error("알 수 없는 도구입니다: " + toolName);
             };
-        } catch (EntityNotFoundException | IllegalArgumentException | AccessDeniedException e) {
+        } catch (BusinessException | EntityNotFoundException | IllegalArgumentException | AccessDeniedException e) {
             log.info("에이전트 도구 실패 tool={} reason={}", toolName, e.getMessage());
             return ToolOutcome.error(e.getMessage());
         }

@@ -1,5 +1,7 @@
 package com.be16_2nd.SmartFridge.inquiry.domain;
 
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
+import com.be16_2nd.SmartFridge.common.exception.ErrorCode;
 import com.be16_2nd.SmartFridge.common.domain.BaseTimeEntity;
 import com.be16_2nd.SmartFridge.fridge.domain.Fridge;
 import com.be16_2nd.SmartFridge.inquiry.exception.InquiryConflictException;
@@ -99,7 +101,7 @@ public class Inquiry extends BaseTimeEntity {
         List<InquiryImage> removed = new ArrayList<>();
         for (int index : indexes) {
             if (index < 0 || index >= remaining.size()) {
-                throw new IllegalArgumentException("삭제할 이미지를 찾을 수 없습니다. 새로고침 후 다시 시도해 주세요.");
+                throw new BusinessException(ErrorCode.INVALID_INPUT, "삭제할 이미지를 찾을 수 없습니다. 새로고침 후 다시 시도해 주세요.");
             }
             removed.add(remaining.remove(index));
         }

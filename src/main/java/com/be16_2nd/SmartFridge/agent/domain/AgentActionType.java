@@ -1,5 +1,7 @@
 package com.be16_2nd.SmartFridge.agent.domain;
 
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
+import com.be16_2nd.SmartFridge.common.exception.ErrorCode;
 import com.be16_2nd.SmartFridge.food.domain.FoodResult;
 
 /**
@@ -22,7 +24,7 @@ public enum AgentActionType {
 
     public static AgentActionType finishOf(FoodResult result) {
         if (result == null) {
-            throw new IllegalArgumentException("처리 결과(소비 또는 폐기)를 선택해 주세요.");
+            throw new BusinessException(ErrorCode.FOOD_FINISH_RESULT_REQUIRED);
         }
         return result == FoodResult.소비 ? FINISH_CONSUMED : FINISH_DISCARDED;
     }

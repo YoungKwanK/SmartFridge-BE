@@ -1,5 +1,7 @@
 package com.be16_2nd.SmartFridge.common.auth;
 
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
+import com.be16_2nd.SmartFridge.common.exception.ErrorCode;
 import com.be16_2nd.SmartFridge.member.domain.Member;
 import com.be16_2nd.SmartFridge.member.repository.MemberRepository;
 import io.jsonwebtoken.Claims;
@@ -7,7 +9,6 @@ import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
 import jakarta.annotation.PostConstruct;
-import jakarta.persistence.EntityNotFoundException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Component;
@@ -94,12 +95,12 @@ public class JwtTokenProvider {
                 .getPayload();
 
         UUID memberId = AuthMember.parse(claims.getSubject());
-        Member member = memberRepository.findById(memberId).orElseThrow(() -> new EntityNotFoundException("member is not found"));
+        Member member = memberRepository.findById(memberId).orElseThrow(ErrorCode.MEMBER_NOT_FOUND::exception);
 
         // redis의 값과 비교하는 검증
         String redisRt = redisTemplate.opsForValue().get(memberId.toString());
         if (!refreshToken.equals(redisRt)) {
-            throw new IllegalArgumentException("잘못된 토큰 입니다.");
+            throw new BusinessException(ErrorCode.INVALID_TOKEN);
         }
 
         return member;

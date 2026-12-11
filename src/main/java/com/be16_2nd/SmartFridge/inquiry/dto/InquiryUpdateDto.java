@@ -1,5 +1,7 @@
 package com.be16_2nd.SmartFridge.inquiry.dto;
 
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
+import com.be16_2nd.SmartFridge.common.exception.ErrorCode;
 import com.be16_2nd.SmartFridge.inquiry.domain.InquiryType;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -39,7 +41,7 @@ public class InquiryUpdateDto {
         }
         String value = removedImageIndexes.trim();
         if (!value.matches("\\[\\s*(\\d{1,4}\\s*(,\\s*\\d{1,4}\\s*)*)?]")) {
-            throw new IllegalArgumentException("삭제할 이미지 정보가 올바르지 않습니다.");
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "삭제할 이미지 정보가 올바르지 않습니다.");
         }
         String numbers = value.substring(1, value.length() - 1).trim();
         if (numbers.isEmpty()) {

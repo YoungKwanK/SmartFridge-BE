@@ -1,5 +1,6 @@
 package com.be16_2nd.SmartFridge.member.service;
 
+import com.be16_2nd.SmartFridge.common.exception.ErrorCode;
 import com.be16_2nd.SmartFridge.common.auth.AuthMember;
 import java.util.UUID;
 
@@ -16,7 +17,6 @@ import com.be16_2nd.SmartFridge.notification.domain.Notification;
 import com.be16_2nd.SmartFridge.notification.domain.NotificationType;
 import com.be16_2nd.SmartFridge.notification.dto.NotificationResDto;
 import com.be16_2nd.SmartFridge.notification.repository.NotificationRepository;
-import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -50,7 +50,7 @@ public class AdminService {
 
     public Member deleteMember(UUID memberId){
         Member member = memberRepository.findById(memberId)
-                .orElseThrow(()->new EntityNotFoundException("Member Not Found"));
+                .orElseThrow(ErrorCode.MEMBER_NOT_FOUND::exception);
         // 회원 탈퇴와 같은 규칙: 식품은 등록자 없음 + 공유 식품으로 남김 (회원 삭제 cascade로 지워지지 않게 먼저 처리)
         foodRepository.releaseAllByMember(member);
         memberRepository.delete(member);
@@ -70,23 +70,23 @@ public class AdminService {
 
     public MemberResDto memberDetail(UUID memberId){
         Member member = memberRepository.findById(memberId)
-                .orElseThrow(()-> new EntityNotFoundException("존재하지 않는 회원입니다"));
+                .orElseThrow(ErrorCode.MEMBER_NOT_FOUND::exception);
         return MemberResDto.fromEntity(member);
     }
 
     public List<NotificationResDto> findAllNotification(){
         Member member = memberRepository.findById(AuthMember.currentId())
-                .orElseThrow(()->new EntityNotFoundException("ONLY ADMIN ALLOWED"));
+                .orElseThrow(ErrorCode.MEMBER_NOT_FOUND::exception);
         return toAdminNotificationDtos(notificationRepository.findByReceiverOrderByIsReadAscCreatedTimeDesc(member));
     }
     public List<NotificationResDto> findAllReadNotification(){
         Member member = memberRepository.findById(AuthMember.currentId())
-                .orElseThrow(()->new EntityNotFoundException("ONLY ADMIN ALLOWED"));
+                .orElseThrow(ErrorCode.MEMBER_NOT_FOUND::exception);
         return toAdminNotificationDtos(notificationRepository.findByReceiverAndIsReadTrueOrderByCreatedTimeDesc(member));
     }
     public List<NotificationResDto> findAllUnreadNotification(){
         Member member = memberRepository.findById(AuthMember.currentId())
-                .orElseThrow(()->new EntityNotFoundException("ONLY ADMIN ALLOWED"));
+                .orElseThrow(ErrorCode.MEMBER_NOT_FOUND::exception);
         return toAdminNotificationDtos(notificationRepository.findByReceiverAndIsReadFalseOrderByCreatedTimeDesc(member));
     }
 
