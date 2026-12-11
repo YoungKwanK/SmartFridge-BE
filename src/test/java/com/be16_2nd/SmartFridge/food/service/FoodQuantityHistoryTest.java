@@ -1,5 +1,6 @@
 package com.be16_2nd.SmartFridge.food.service;
 
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
 import com.be16_2nd.SmartFridge.common.dto.CommonErrorDto;
 import com.be16_2nd.SmartFridge.common.service.CommonExceptionHandler;
 import com.be16_2nd.SmartFridge.common.service.FridgeAccessValidator;
@@ -105,7 +106,7 @@ class FoodQuantityHistoryTest {
     @Test
     void 수량을_0개로_고칠_수_없다() {
         assertThatThrownBy(() -> foodService.updateFood(fridgeId, foodId, updateDto("요구르트", 0, FoodResult.소비)))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("1개 이상");
 
         verifyNoInteractions(fridgeAccessValidator, foodRepository, foodHistoryRepository);
@@ -116,10 +117,10 @@ class FoodQuantityHistoryTest {
         List<FoodCreateDto> foods = List.of(createDto("우유", 1), createDto("계란", -3));
 
         assertThatThrownBy(() -> foodService.registerFood(fridgeId, foods))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("1개 이상");
         assertThatThrownBy(() -> foodService.registerFood(fridgeId, List.of(createDto("두부", null))))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BusinessException.class);
 
         verify(foodRepository, never()).saveAll(any());
     }

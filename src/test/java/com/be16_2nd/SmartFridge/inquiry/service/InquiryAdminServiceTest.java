@@ -1,5 +1,6 @@
 package com.be16_2nd.SmartFridge.inquiry.service;
 
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
 import com.be16_2nd.SmartFridge.inquiry.domain.Inquiry;
 import com.be16_2nd.SmartFridge.inquiry.domain.InquiryStatus;
 import com.be16_2nd.SmartFridge.inquiry.exception.InquiryConflictException;
@@ -13,7 +14,6 @@ import com.be16_2nd.SmartFridge.member.service.AdminAccountProvider;
 import com.be16_2nd.SmartFridge.notification.domain.NotificationType;
 import com.be16_2nd.SmartFridge.notification.repository.NotificationRepository;
 import com.be16_2nd.SmartFridge.notification.service.NotificationService;
-import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -115,7 +115,7 @@ class InquiryAdminServiceTest {
         when(inquiryRepository.findAllByInquiryId(inquiryId)).thenReturn(Optional.of(inquiry(InquiryStatus.PENDING)));
 
         assertThatThrownBy(() -> inquiryAdminService.updateReply(inquiryId, new InquiryCommentUpdateDto()))
-                .isInstanceOf(EntityNotFoundException.class);
+                .isInstanceOf(BusinessException.class);
     }
 
     @Test

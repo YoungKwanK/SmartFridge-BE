@@ -1,5 +1,6 @@
 package com.be16_2nd.SmartFridge.recipe.service;
 
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
 import com.be16_2nd.SmartFridge.common.ai.AiClient;
 import com.be16_2nd.SmartFridge.common.ai.AiEffort;
 import com.be16_2nd.SmartFridge.common.ai.AiException;
@@ -168,8 +169,8 @@ class RecipeAiRecommendServiceTest {
     void 추천_개수는_1에서_10_사이다() {
         assertThat(RecipeAiRecommendService.normalizeSize(null)).isEqualTo(5);
         assertThat(RecipeAiRecommendService.normalizeSize(10)).isEqualTo(10);
-        assertThatThrownBy(() -> service.recommend(fridgeId, 0)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> service.recommend(fridgeId, 11)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.recommend(fridgeId, 0)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.recommend(fridgeId, 11)).isInstanceOf(BusinessException.class);
         verifyNoInteractions(recipeRecommendService, aiClient);
     }
 

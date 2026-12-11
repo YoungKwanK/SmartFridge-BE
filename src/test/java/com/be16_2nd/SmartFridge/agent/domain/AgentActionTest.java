@@ -1,5 +1,6 @@
 package com.be16_2nd.SmartFridge.agent.domain;
 
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDateTime;
@@ -37,7 +38,7 @@ class AgentActionTest {
     @Test
     void 삭제는_식품_1개만_제안할_수_있다() {
         assertThatThrownBy(() -> AgentAction.propose(1L, memberId, AgentActionType.DELETE, List.of(1L, 2L), now))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BusinessException.class);
     }
 
     @Test

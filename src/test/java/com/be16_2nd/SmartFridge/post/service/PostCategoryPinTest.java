@@ -1,5 +1,7 @@
 package com.be16_2nd.SmartFridge.post.service;
 
+import com.be16_2nd.SmartFridge.common.exception.ErrorCode;
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
 import com.be16_2nd.SmartFridge.chat.repository.PurchasePostRepository;
 import com.be16_2nd.SmartFridge.chat.service.ChatService;
 import com.be16_2nd.SmartFridge.common.service.FridgeAccessValidator;
@@ -21,7 +23,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.security.access.AccessDeniedException;
 
 import java.util.List;
 import java.util.Optional;
@@ -93,7 +94,7 @@ class PostCategoryPinTest {
         tooMany.setMaxParticipants(21);
 
         assertThatThrownBy(() -> postService.createPost(fridgeId, tooMany))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BusinessException.class);
 
         verify(postRepository, never()).save(any());
     }
@@ -103,7 +104,7 @@ class PostCategoryPinTest {
         loginAs(member, Type.COMMON);
 
         assertThatThrownBy(() -> postService.createPost(fridgeId, createDto(PostCategory.공지사항)))
-                .isInstanceOf(AccessDeniedException.class);
+                .isInstanceOf(BusinessException.class);
 
         verify(postRepository, never()).save(any());
     }
@@ -113,7 +114,7 @@ class PostCategoryPinTest {
         loginAs(member, Type.COMMON);
 
         assertThatThrownBy(() -> postService.createPost(fridgeId, createDto(null)))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BusinessException.class)
                 .hasMessage("카테고리를 선택해주세요.");
 
         verify(postRepository, never()).save(any());
@@ -137,7 +138,7 @@ class PostCategoryPinTest {
                 .title("제목").content("내용").category(PostCategory.공지사항).build();
 
         assertThatThrownBy(() -> postService.updatePost(fridgeId, 10L, updateDto))
-                .isInstanceOf(AccessDeniedException.class);
+                .isInstanceOf(BusinessException.class);
     }
 
     // ---------- 상단 고정 ----------
@@ -164,8 +165,8 @@ class PostCategoryPinTest {
         when(postRepository.findById(10L)).thenReturn(Optional.of(post));
 
         assertThatThrownBy(() -> postService.togglePin(fridgeId, 10L))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("공지사항만 상단에 고정할 수 있습니다.");
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.NOTICE_ONLY_PINNABLE);
 
         assertThat(post.isPinned()).isFalse();
     }
@@ -196,7 +197,7 @@ class PostCategoryPinTest {
         loginAs(member, Type.COMMON);
 
         assertThatThrownBy(() -> postService.togglePin(fridgeId, 10L))
-                .isInstanceOf(AccessDeniedException.class);
+                .isInstanceOf(BusinessException.class);
 
         verify(postRepository, never()).findById(any());
     }
@@ -208,7 +209,7 @@ class PostCategoryPinTest {
         when(postRepository.findById(10L)).thenReturn(Optional.of(post(10L, otherFridge, PostCategory.공지사항)));
 
         assertThatThrownBy(() -> postService.togglePin(fridgeId, 10L))
-                .isInstanceOf(AccessDeniedException.class);
+                .isInstanceOf(BusinessException.class);
     }
 
     private void loginAs(Member who, Type type) {

@@ -1,5 +1,6 @@
 package com.be16_2nd.SmartFridge.receipt.service;
 
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
 import com.be16_2nd.SmartFridge.common.ai.AiClient;
 import com.be16_2nd.SmartFridge.common.ai.AiEffort;
 import com.be16_2nd.SmartFridge.common.ai.AiPrompt;
@@ -95,7 +96,7 @@ class ReceiptRecognizeServiceTest {
     void 잘못된_사진은_사용량을_세지_않고_막는다() {
         MockMultipartFile html = new MockMultipartFile("image", "a.jpg", "image/jpeg", "<html>".getBytes());
 
-        assertThatThrownBy(() -> service.recognize(fridgeId, html)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.recognize(fridgeId, html)).isInstanceOf(BusinessException.class);
         verifyNoInteractions(usageStore, aiClient);
     }
 

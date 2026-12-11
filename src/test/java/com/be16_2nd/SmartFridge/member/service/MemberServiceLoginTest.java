@@ -1,5 +1,6 @@
 package com.be16_2nd.SmartFridge.member.service;
 
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
 import com.be16_2nd.SmartFridge.member.domain.Member;
 import com.be16_2nd.SmartFridge.member.domain.SocialType;
 import com.be16_2nd.SmartFridge.member.dto.LoginReqDto;
@@ -59,7 +60,7 @@ class MemberServiceLoginTest {
     void 인증되지_않은_이메일로는_신규_가입_불가() {
         assertThatThrownBy(() ->
                 memberService.socialLogin(SocialType.KAKAO, "k-3", "victim@test.com", false, "공격자", null))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BusinessException.class);
         assertThat(memberRepository.findByEmail("victim@test.com")).isEmpty();
     }
 
@@ -70,7 +71,7 @@ class MemberServiceLoginTest {
 
         assertThatThrownBy(() ->
                 memberService.socialLogin(SocialType.KAKAO, "k-6", "owner@test.com", false, "공격자", null))
-                .isExactlyInstanceOf(IllegalArgumentException.class)
+                .isExactlyInstanceOf(BusinessException.class)
                 .hasMessageNotContaining("구글");
     }
 
@@ -78,14 +79,14 @@ class MemberServiceLoginTest {
     void 이메일이_없으면_로그인_거부() {
         assertThatThrownBy(() ->
                 memberService.socialLogin(SocialType.KAKAO, "k-4", null, false, "회원", null))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BusinessException.class);
     }
 
     @Test
     void 관리자_이메일로는_소셜계정_연결_불가() {
         assertThatThrownBy(() ->
                 memberService.socialLogin(SocialType.NAVER, "n-5", adminEmail, true, "관리자흉내", null))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BusinessException.class);
     }
 
     @Test
@@ -103,7 +104,7 @@ class MemberServiceLoginTest {
         flushClear();
 
         assertThatThrownBy(() -> memberService.doAdminLogin(new LoginReqDto("user@test.com", "pw1234")))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BusinessException.class);
     }
 
     private void flushClear() {

@@ -1,5 +1,6 @@
 package com.be16_2nd.SmartFridge.chat.service;
 
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
 import com.be16_2nd.SmartFridge.chat.domain.ChatRoomType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -68,9 +69,9 @@ class ChatImageServiceTest {
 
         assertThatThrownBy(() -> service.uploadImages(ChatRoomType.MANAGER, 1L,
                 List.of(file("ok.png", "image/png", PNG), file("evil.jpg", "image/jpeg", html))))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> service.uploadImages(ChatRoomType.MANAGER, 1L, List.of(file("x.svg", "image/svg+xml", svg))))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BusinessException.class);
         verify(s3Client, never()).putObject(any(PutObjectRequest.class), any(RequestBody.class));
     }
 
@@ -79,11 +80,11 @@ class ChatImageServiceTest {
         byte[] big = new byte[(int) ChatImageService.MAX_IMAGE_BYTES + 1];
         System.arraycopy(PNG, 0, big, 0, PNG.length);
         assertThatThrownBy(() -> service.uploadImages(ChatRoomType.MANAGER, 1L, List.of(file("big.png", "image/png", big))))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BusinessException.class);
 
         List<MultipartFile> eleven = Collections.nCopies(ChatImageService.MAX_IMAGES_PER_MESSAGE + 1, file("a.png", "image/png", PNG));
         assertThatThrownBy(() -> service.uploadImages(ChatRoomType.MANAGER, 1L, eleven))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BusinessException.class);
     }
 
     @Test
@@ -98,7 +99,7 @@ class ChatImageServiceTest {
                 base + "purchase/chat/5/../6/abc.png",
                 base + "purchase/chat/5/sub/abc.png")) {
             assertThatThrownBy(() -> service.validateImageUrls(ChatRoomType.PURCHASE, 5L, List.of(bad)))
-                    .as(bad).isInstanceOf(IllegalArgumentException.class);
+                    .as(bad).isInstanceOf(BusinessException.class);
         }
     }
 

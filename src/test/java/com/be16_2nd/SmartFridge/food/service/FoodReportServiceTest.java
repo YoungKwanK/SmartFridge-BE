@@ -1,5 +1,6 @@
 package com.be16_2nd.SmartFridge.food.service;
 
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
 import com.be16_2nd.SmartFridge.common.service.FridgeAccessValidator;
 import com.be16_2nd.SmartFridge.food.domain.Category;
 import com.be16_2nd.SmartFridge.food.domain.Food;
@@ -19,7 +20,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.security.access.AccessDeniedException;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -135,10 +135,10 @@ class FoodReportServiceTest {
     @Test
     void 일반_멤버는_냉장고_전체_리포트를_볼_수_없다() {
         assertThatThrownBy(() -> foodReportService.getReport(fridgeId, ReportPeriod.MONTH, ReportScope.FRIDGE, null))
-                .isInstanceOf(AccessDeniedException.class)
+                .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("관리자만");
         assertThatThrownBy(() -> foodReportService.getReport(fridgeId, ReportPeriod.ALL, ReportScope.FRIDGE, null))
-                .isInstanceOf(AccessDeniedException.class);
+                .isInstanceOf(BusinessException.class);
 
         verifyNoInteractions(foodHistoryRepository);
     }
@@ -199,10 +199,10 @@ class FoodReportServiceTest {
     void 아직_오지_않은_달이나_형식이_틀린_달은_볼_수_없다() {
         assertThatThrownBy(() -> foodReportService.getReport(fridgeId, ReportPeriod.MONTH, ReportScope.MY,
                 thisMonth.plusMonths(1).toString()))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("아직 오지 않은 달");
         assertThatThrownBy(() -> foodReportService.getReport(fridgeId, ReportPeriod.MONTH, ReportScope.MY, "11월"))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("2026-11 형식");
 
         verifyNoInteractions(foodHistoryRepository);

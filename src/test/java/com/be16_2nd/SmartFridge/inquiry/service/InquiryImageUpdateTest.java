@@ -1,5 +1,6 @@
 package com.be16_2nd.SmartFridge.inquiry.service;
 
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
 import com.be16_2nd.SmartFridge.common.service.S3Uploader;
 import com.be16_2nd.SmartFridge.inquiry.domain.Inquiry;
 import com.be16_2nd.SmartFridge.inquiry.domain.InquiryImage;
@@ -111,7 +112,7 @@ class InquiryImageUpdateTest {
         dto.setImageFiles(List.of(png("1.png"), png("2.png"), png("3.png")));
 
         assertThatThrownBy(() -> inquiryService.updateInquiry(inquiryId, dto))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BusinessException.class);
 
         assertThat(inquiry.getTitle()).isEqualTo("원래 제목");
         assertThat(imageUrls()).containsExactly("a", "b", "c");
@@ -124,7 +125,7 @@ class InquiryImageUpdateTest {
         givenInquiry();
 
         assertThatThrownBy(() -> inquiryService.updateInquiry(inquiryId, updateDto("[3]")))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BusinessException.class);
 
         verify(s3Uploader, never()).delete(anyString());
     }
@@ -134,7 +135,7 @@ class InquiryImageUpdateTest {
         givenInquiry();
 
         assertThatThrownBy(() -> inquiryService.updateInquiry(inquiryId, updateDto("0,1")))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BusinessException.class);
     }
 
     @Test
@@ -161,7 +162,7 @@ class InquiryImageUpdateTest {
         MultipartFile fake = new MockMultipartFile("imageFiles", "a.png", "image/png", "<html>".getBytes());
 
         assertThatThrownBy(() -> InquiryImageValidator.validate(List.of(fake), 0))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BusinessException.class);
     }
 
     @Test
@@ -171,7 +172,7 @@ class InquiryImageUpdateTest {
         MultipartFile file = new MockMultipartFile("imageFiles", "a.png", "image/png", large);
 
         assertThatThrownBy(() -> InquiryImageValidator.validate(List.of(file), 0))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BusinessException.class);
     }
 
     private void givenInquiry() {

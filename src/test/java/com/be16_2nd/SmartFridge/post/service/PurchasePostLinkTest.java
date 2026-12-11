@@ -1,5 +1,6 @@
 package com.be16_2nd.SmartFridge.post.service;
 
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
 import com.be16_2nd.SmartFridge.member.repository.MemberRepository;
 
 import java.util.UUID;
@@ -126,7 +127,7 @@ class PurchasePostLinkTest {
                 .title("인원 없음").content("내용").category(PostCategory.공동구매).build();
 
         assertThatThrownBy(() -> postService.createPost(fridgeId, createDto))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BusinessException.class);
     }
 
     @Test
@@ -192,10 +193,10 @@ class PurchasePostLinkTest {
 
         assertThatThrownBy(() -> postService.updatePost(fridgeId, purchasePostId, PostUpdateDto.builder()
                 .title("우유 공구").content("내용").category(PostCategory.자유게시판).build()))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> postService.updatePost(fridgeId, freePostId, PostUpdateDto.builder()
                 .title("잡담").content("내용").category(PostCategory.공동구매).build()))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BusinessException.class);
     }
 
     @Test

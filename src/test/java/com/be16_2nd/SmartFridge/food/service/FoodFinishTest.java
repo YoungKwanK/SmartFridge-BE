@@ -1,5 +1,6 @@
 package com.be16_2nd.SmartFridge.food.service;
 
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
 import com.be16_2nd.SmartFridge.common.service.FridgeAccessValidator;
 import com.be16_2nd.SmartFridge.food.domain.Category;
 import com.be16_2nd.SmartFridge.food.domain.Food;
@@ -19,7 +20,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.security.access.AccessDeniedException;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -116,7 +116,7 @@ class FoodFinishTest {
         loginAs(Type.COMMON, food);
 
         assertThatThrownBy(() -> foodService.finishFood(fridgeId, 10L, finish(FoodResult.소비)))
-                .isInstanceOf(AccessDeniedException.class);
+                .isInstanceOf(BusinessException.class);
         verify(foodHistoryRepository, never()).save(any());
         verify(foodRepository, never()).delete(any());
     }
@@ -124,7 +124,7 @@ class FoodFinishTest {
     @Test
     void 처리_결과가_없으면_거부한다() {
         assertThatThrownBy(() -> foodService.finishFood(fridgeId, 10L, new FoodFinishDto()))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BusinessException.class);
         verify(foodHistoryRepository, never()).save(any());
         verify(foodRepository, never()).delete(any());
     }
@@ -136,7 +136,7 @@ class FoodFinishTest {
         loginAs(Type.MANAGER, food);
 
         assertThatThrownBy(() -> foodService.finishFood(fridgeId, 10L, finish(FoodResult.소비)))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BusinessException.class);
         verify(foodHistoryRepository, never()).save(any());
         verify(foodRepository, never()).delete(any());
     }
@@ -160,7 +160,7 @@ class FoodFinishTest {
         loginAs(Type.COMMON, food);
 
         assertThatThrownBy(() -> foodService.deleteFood(fridgeId, 10L))
-                .isInstanceOf(AccessDeniedException.class);
+                .isInstanceOf(BusinessException.class);
         verify(foodRepository, never()).delete(any());
     }
 
@@ -173,7 +173,7 @@ class FoodFinishTest {
 
         FoodUpdateDto dto = FoodUpdateDto.builder().name("바꾼 이름").quantity(1).build();
         assertThatThrownBy(() -> foodService.updateFood(fridgeId, 10L, dto))
-                .isInstanceOf(AccessDeniedException.class);
+                .isInstanceOf(BusinessException.class);
         assertThat(food.getName()).isEqualTo("우유");
     }
 

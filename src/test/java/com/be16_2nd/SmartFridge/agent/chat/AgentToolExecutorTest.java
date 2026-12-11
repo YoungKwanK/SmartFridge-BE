@@ -1,5 +1,7 @@
 package com.be16_2nd.SmartFridge.agent.chat;
 
+import com.be16_2nd.SmartFridge.common.exception.ErrorCode;
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
 import com.anthropic.core.JsonValue;
 import com.be16_2nd.SmartFridge.agent.chat.AgentToolExecutor.ToolOutcome;
 import com.be16_2nd.SmartFridge.agent.domain.AgentActionStatus;
@@ -19,7 +21,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.security.access.AccessDeniedException;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -126,7 +127,7 @@ class AgentToolExecutorTest {
     @Test
     void 권한이_없거나_없는_식품이면_예외_대신_오류_결과를_돌려준다() {
         when(agentActionService.proposeDelete(fridgeId, 12L))
-                .thenThrow(new AccessDeniedException("다른 멤버의 비공유 식품은 수정하거나 삭제할 수 없습니다: 케이크"));
+                .thenThrow(new BusinessException(ErrorCode.FOOD_NOT_EDITABLE, "다른 멤버의 비공유 식품은 수정하거나 삭제할 수 없어요: 케이크"));
 
         ToolOutcome outcome = toolExecutor.execute(fridgeId, Type.COMMON, AgentTools.PROPOSE_DELETE,
                 JsonValue.from(Map.of("foodId", 12)));
