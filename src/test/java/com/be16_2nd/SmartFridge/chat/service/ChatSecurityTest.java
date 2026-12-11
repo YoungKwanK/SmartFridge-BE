@@ -1,5 +1,6 @@
 package com.be16_2nd.SmartFridge.chat.service;
 
+import com.be16_2nd.SmartFridge.common.exception.ErrorCode;
 import com.be16_2nd.SmartFridge.common.exception.BusinessException;
 import com.be16_2nd.SmartFridge.member.repository.MemberRepository;
 
@@ -30,7 +31,6 @@ import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.access.AuthorizationServiceException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.annotation.Transactional;
@@ -103,7 +103,8 @@ class ChatSecurityTest {
     void 참여하지_않은_방에는_메시지를_보낼_수_없다() {
         assertThatThrownBy(() -> chatService.saveMessage(purchaseRoomId, ChatRoomType.PURCHASE, idOf("b@sec.com"),
                 ChatMessageDto.builder().message("끼어들기").build()))
-                .isInstanceOf(AuthorizationServiceException.class);
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.CHAT_ROOM_FORBIDDEN);
     }
 
     @Test
@@ -148,7 +149,8 @@ class ChatSecurityTest {
     @Test
     void STOMP_참여하지_않은_방이나_잘못된_경로는_구독할_수_없다() {
         assertThatThrownBy(() -> stompHandler.preSend(frame(StompCommand.SUBSCRIBE, "/topic/chat/PURCHASE/" + purchaseRoomId, "b@sec.com"), null))
-                .isInstanceOf(AuthorizationServiceException.class);
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.CHAT_ROOM_FORBIDDEN);
         assertThatThrownBy(() -> stompHandler.preSend(frame(StompCommand.SUBSCRIBE, "/topic/chat/OTHER/" + purchaseRoomId, "a@sec.com"), null))
                 .isInstanceOf(AccessDeniedException.class);
 

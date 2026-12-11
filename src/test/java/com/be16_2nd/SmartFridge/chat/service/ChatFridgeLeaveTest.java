@@ -1,5 +1,7 @@
 package com.be16_2nd.SmartFridge.chat.service;
 
+import com.be16_2nd.SmartFridge.common.exception.ErrorCode;
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
 import java.util.UUID;
 
 import com.be16_2nd.SmartFridge.post.service.PostService;
@@ -24,7 +26,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.security.access.AuthorizationServiceException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.annotation.Transactional;
@@ -114,10 +115,12 @@ class ChatFridgeLeaveTest {
         flushClear();
 
         assertThatThrownBy(() -> participantValidator.validateParticipant(idOf("a@l.com"), roomByB, ChatRoomType.PURCHASE))
-                .isInstanceOf(AuthorizationServiceException.class);
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.CHAT_ROOM_FORBIDDEN);
         assertThatThrownBy(() -> chatService.saveMessage(roomByB, ChatRoomType.PURCHASE, idOf("a@l.com"),
                 ChatMessageDto.builder().message("나간 뒤 메시지").build()))
-                .isInstanceOf(AuthorizationServiceException.class);
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.CHAT_ROOM_FORBIDDEN);
     }
 
     private Long createRoom(String title) {
