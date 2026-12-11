@@ -1,5 +1,6 @@
 package com.be16_2nd.SmartFridge.food.service;
 
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
 import com.be16_2nd.SmartFridge.common.service.FridgeAccessValidator;
 import com.be16_2nd.SmartFridge.food.domain.Category;
 import com.be16_2nd.SmartFridge.food.domain.Food;
@@ -77,7 +78,7 @@ class FoodServiceRegisterTest {
     @Test
     void 빈_목록이면_오류가_나고_저장하지_않는다() {
         assertThatThrownBy(() -> foodService.registerFood(fridgeId, List.of()))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BusinessException.class)
                 .hasMessage("등록할 식품이 없습니다.");
 
         verify(foodRepository, never()).saveAll(anyList());
@@ -86,7 +87,7 @@ class FoodServiceRegisterTest {
     @Test
     void 목록이_null이면_오류가_난다() {
         assertThatThrownBy(() -> foodService.registerFood(fridgeId, null))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BusinessException.class);
     }
 
     @Test
@@ -99,7 +100,7 @@ class FoodServiceRegisterTest {
     @Test
     void 삼십한개면_오류가_나고_저장하지_않는다() {
         assertThatThrownBy(() -> foodService.registerFood(fridgeId, foods(31)))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("최대 30개");
 
         verify(foodRepository, never()).saveAll(anyList());
@@ -112,7 +113,7 @@ class FoodServiceRegisterTest {
         List<FoodCreateDto> list = List.of(food("우유"), noExpiration);
 
         assertThatThrownBy(() -> foodService.registerFood(fridgeId, list))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BusinessException.class)
                 .hasMessage("유통기한 날짜는 필수입니다.");
 
         verify(foodRepository, never()).saveAll(anyList());

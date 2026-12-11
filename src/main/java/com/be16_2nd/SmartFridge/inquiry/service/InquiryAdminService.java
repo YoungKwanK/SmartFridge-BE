@@ -1,5 +1,7 @@
 package com.be16_2nd.SmartFridge.inquiry.service;
 
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
+import com.be16_2nd.SmartFridge.common.exception.ErrorCode;
 import com.be16_2nd.SmartFridge.inquiry.domain.Inquiry;
 import com.be16_2nd.SmartFridge.inquiry.domain.InquiryStatus;
 import com.be16_2nd.SmartFridge.inquiry.dto.InquiryResDto;
@@ -15,7 +17,6 @@ import com.be16_2nd.SmartFridge.member.service.AdminAccountProvider;
 import com.be16_2nd.SmartFridge.notification.domain.NotificationType;
 import com.be16_2nd.SmartFridge.notification.repository.NotificationRepository;
 import com.be16_2nd.SmartFridge.notification.service.NotificationService;
-import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -45,7 +46,7 @@ public class InquiryAdminService {
 
     public InquiryCommentResDto replyInquiry(InquiryCommentCreateDto inquiryCommentCreateDto, Long inquiryId) {
         Inquiry inquiry = inquiryRepository.findByIdForUpdate(inquiryId)
-                .orElseThrow(() -> new EntityNotFoundException("등록되지 않은 문의입니다."));
+                .orElseThrow(ErrorCode.INQUIRY_NOT_FOUND::exception);
         inquiry.validateReplyable();
         Member sender = adminAccountProvider.getAdmin();
         Member receiver = inquiry.getMember();
@@ -86,7 +87,7 @@ public class InquiryAdminService {
         Inquiry inquiry = getInquiry(inquiryId);
         InquiryComment inquiryComment = inquiry.getComments();
         if (inquiryComment == null) {
-            throw new EntityNotFoundException("답변이 없습니다.");
+            throw new BusinessException(ErrorCode.INQUIRY_ANSWER_NOT_FOUND);
         }
         boolean changed = !Objects.equals(inquiryComment.getCommentContents(), dto.getNewCommentContents());
         inquiryComment.updateCommentContents(dto.getNewCommentContents());
@@ -99,6 +100,6 @@ public class InquiryAdminService {
 
     private Inquiry getInquiry(Long inquiryId) {
         return inquiryRepository.findAllByInquiryId(inquiryId)
-                .orElseThrow(() -> new EntityNotFoundException("존재하지 않는 문의글입니다."));
+                .orElseThrow(ErrorCode.INQUIRY_NOT_FOUND::exception);
     }
 }

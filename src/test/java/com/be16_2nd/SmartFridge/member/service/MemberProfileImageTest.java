@@ -1,5 +1,6 @@
 package com.be16_2nd.SmartFridge.member.service;
 
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
 import com.be16_2nd.SmartFridge.common.service.S3Uploader;
 import com.be16_2nd.SmartFridge.food.repository.FoodRepository;
 import com.be16_2nd.SmartFridge.fridge.repository.FridgeMemberRepository;
@@ -43,7 +44,7 @@ class MemberProfileImageTest {
         UpdateProfielImageDto dto = new UpdateProfielImageDto();
 
         assertThatThrownBy(() -> memberService.updateMyProfileImage(dto))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BusinessException.class)
                 .hasMessage("변경할 프로필 이미지를 선택해 주세요.");
 
         verify(s3Uploader, never()).upload(any());
@@ -56,7 +57,7 @@ class MemberProfileImageTest {
         dto.setNewProfileImage(new MockMultipartFile("newProfileImage", "a.png", "image/png", new byte[0]));
 
         assertThatThrownBy(() -> memberService.updateMyProfileImage(dto))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BusinessException.class);
 
         verify(s3Uploader, never()).upload(any());
     }

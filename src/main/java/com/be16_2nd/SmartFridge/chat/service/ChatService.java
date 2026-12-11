@@ -1,5 +1,7 @@
 package com.be16_2nd.SmartFridge.chat.service;
 
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
+import com.be16_2nd.SmartFridge.common.exception.ErrorCode;
 import com.be16_2nd.SmartFridge.common.auth.AuthMember;
 import com.be16_2nd.SmartFridge.chat.domain.*;
 import com.be16_2nd.SmartFridge.chat.dto.*;
@@ -17,13 +19,11 @@ import com.be16_2nd.SmartFridge.notification.service.NotificationService;
 import com.be16_2nd.SmartFridge.post.domain.Post;
 import com.be16_2nd.SmartFridge.post.repository.PostRepository;
 import com.be16_2nd.SmartFridge.post.service.PostImageService;
-import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -67,7 +67,7 @@ public class ChatService {
         // 배타 잠금으로 올리려다 동시에 보낸 다른 트랜잭션과 서로 기다려 교착 상태(1213)로 메시지가 사라진다
         // (잠금이 이 트랜잭션의 첫 조회여야 이후 조회가 앞선 메시지의 읽음 커서를 본다)
         ChatRoom chatRoom = chatRoomRepository.findByIdAndTypeForUpdate(roomId, chatRoomType)
-                .orElseThrow(() -> new EntityNotFoundException("room cannot find"));
+                .orElseThrow(ErrorCode.CHAT_ROOM_NOT_FOUND::exception);
         Member sender = chatRoomParticipantValidator.validateParticipant(senderId, roomId, chatRoomType).getMember();
 
         List<String> imageUrls = Optional.ofNullable(chatMessageDto.getImageUrls()).orElse(List.of());
@@ -98,10 +98,10 @@ public class ChatService {
     // 글도 이미지도 없는 빈 메시지, 너무 긴 메시지는 거부
     private static void validateContents(String contents, List<String> imageUrls) {
         if ((contents == null || contents.isBlank()) && imageUrls.isEmpty()) {
-            throw new IllegalArgumentException("빈 메시지는 보낼 수 없습니다.");
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "빈 메시지는 보낼 수 없습니다.");
         }
         if (contents != null && contents.length() > ChatMessage.MAX_CONTENTS_LENGTH) {
-            throw new IllegalArgumentException("메시지는 " + ChatMessage.MAX_CONTENTS_LENGTH + "자까지 보낼 수 있습니다.");
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "메시지는 " + ChatMessage.MAX_CONTENTS_LENGTH + "자까지 보낼 수 있습니다.");
         }
     }
 
@@ -122,18 +122,18 @@ public class ChatService {
     public List<MyChatListResDto> getMyChatRooms(Long fridgeId){
         fridgeAccessValidator.validate(fridgeId);
         Member member = currentMember();
-        Fridge fridge = fridgeRepository.findById(fridgeId).orElseThrow(()->new EntityNotFoundException("fridge not found"));
+        Fridge fridge = fridgeRepository.findById(fridgeId).orElseThrow(ErrorCode.FRIDGE_NOT_FOUND::exception);
 
         List<MyChatListResDto> chatListResDtos = new ArrayList<>();
 
         // 관리자 채팅 방
         ChatRoom managerChatRoom = managerChatRoomLifecycle.findManagerChatRoom(fridge, member)
-                .orElseThrow(()->new EntityNotFoundException("manager chat room not found"));
+                .orElseThrow(ErrorCode.CHAT_ROOM_NOT_FOUND::exception);
         chatListResDtos.add(MyChatListResDto.builder()
                 .roomId(managerChatRoom.getId())
                 .roomName("관리자와의 채팅")
                 .unReadCount(managerChatRoomLifecycle.countUnread(managerChatRoom, member))
-                .isManager(fridgeMemberRepository.findByFridgeAndMember(fridge, member).orElseThrow(()->new EntityNotFoundException("member not found")).getType().equals(Type.MANAGER))
+                .isManager(fridgeMemberRepository.findByFridgeAndMember(fridge, member).orElseThrow(ErrorCode.FRIDGE_MEMBER_NOT_FOUND::exception).getType().equals(Type.MANAGER))
                 .build());
 
         // 공동 구매 채팅방 (방 수와 상관없이 쿼리 3번: 목록, 참여자 수, 안 읽은 수)
@@ -167,8 +167,8 @@ public class ChatService {
         // 관리자는 1대1 채팅 내역을 getManagerChatHistory 로 조회
         if (chatRoomType == ChatRoomType.MANAGER
                 && fridgeMemberRepository.findByFridgeAndMember(chatRoom.getFridge(), member)
-                    .orElseThrow(()->new EntityNotFoundException("fridge member not found")).getType().equals(Type.MANAGER)) {
-            throw new IllegalArgumentException("잘못된 접근입니다.");
+                    .orElseThrow(ErrorCode.FRIDGE_MEMBER_NOT_FOUND::exception).getType().equals(Type.MANAGER)) {
+            throw new BusinessException(ErrorCode.CHAT_INVALID_ACCESS);
         }
         chatRoomParticipantValidator.validateParticipant(member.getId(), roomId, chatRoomType);
 
@@ -181,8 +181,8 @@ public class ChatService {
         ChatRoom chatRoom = getRoom(roomId, ChatRoomType.MANAGER);
 
         if (!fridgeMemberRepository.findByFridgeAndMember(chatRoom.getFridge(), member)
-                .orElseThrow(() -> new EntityNotFoundException("fridge member not found")).getType().equals(Type.MANAGER)) {
-            throw new IllegalArgumentException("잘못된 접근입니다.");
+                .orElseThrow(ErrorCode.FRIDGE_MEMBER_NOT_FOUND::exception).getType().equals(Type.MANAGER)) {
+            throw new BusinessException(ErrorCode.CHAT_INVALID_ACCESS);
         }
 
         UUID receiverId = chatRoom.getParticipants().stream()
@@ -232,7 +232,7 @@ public class ChatService {
         // 방 행을 잠가서 동시에 참여해도 정원 확인과 추가가 한 명씩 처리되게 한다
         // (잠금이 이 트랜잭션의 첫 조회여야 이후 조회가 앞선 참여 결과를 본다)
         ChatRoom chatRoom = chatRoomRepository.findByIdAndTypeForUpdate(roomId, ChatRoomType.PURCHASE)
-                .orElseThrow(() -> new EntityNotFoundException("room cannot find"));
+                .orElseThrow(ErrorCode.CHAT_ROOM_NOT_FOUND::exception);
         Member member = currentMember();
 
         // 해당 냉장고 참여자인지 확인
@@ -244,10 +244,10 @@ public class ChatService {
         }
         PurchasePost post = chatRoom.getPurchasePost();
         if (post.getJoinStatus() != JoinStatus.OPEN || !post.getIsActive()) {
-            throw new IllegalArgumentException("모집이 끝난 공동구매입니다");
+            throw new BusinessException(ErrorCode.PURCHASE_CLOSED);
         }
         if (post.isFull()) {
-            throw new IllegalArgumentException("정원이 초과되었습니다");
+            throw new BusinessException(ErrorCode.PURCHASE_FULL);
         }
 
         // 참여 전 메시지는 읽은 것으로 처리
@@ -269,21 +269,21 @@ public class ChatService {
         fridgeAccessValidator.validate(chatRoom.getFridge().getId());
 
         ChatParticipant chatParticipant = chatParticipantRepository.findByChatRoomAndMember(chatRoom, member)
-                .orElseThrow(()->new EntityNotFoundException("채팅방 참여자가 아닙니다"));
+                .orElseThrow(ErrorCode.CHAT_PARTICIPANT_NOT_FOUND::exception);
         leaveRoom(chatRoom, chatParticipant);
     }
 
     // 냉장고에서 내보낼 시 해당 냉장고의 공동구매 채팅방에서 모두 나가기
     public void leaveForcePurchaseChatRoom(Long fridgeId, UUID memberId){
-        Fridge fridge = fridgeRepository.findById(fridgeId).orElseThrow(()->new EntityNotFoundException("fridge not found"));
+        Fridge fridge = fridgeRepository.findById(fridgeId).orElseThrow(ErrorCode.FRIDGE_NOT_FOUND::exception);
 
         // 권한 체크
         Member manager = currentMember();
-        if(!fridgeMemberRepository.findByFridgeAndMember(fridge, manager).orElseThrow(()->new EntityNotFoundException("")).getType().equals(Type.MANAGER)){
-            throw new AccessDeniedException("MANAGER만 가능합니다");
+        if(!fridgeMemberRepository.findByFridgeAndMember(fridge, manager).orElseThrow(ErrorCode.FRIDGE_MEMBER_NOT_FOUND::exception).getType().equals(Type.MANAGER)){
+            throw new BusinessException(ErrorCode.FRIDGE_MANAGER_ONLY);
         }
 
-        Member member = memberRepository.findById(memberId).orElseThrow(() -> new EntityNotFoundException("member not found"));
+        Member member = memberRepository.findById(memberId).orElseThrow(ErrorCode.MEMBER_NOT_FOUND::exception);
         leaveAllPurchaseChatRooms(fridge, member);
     }
 
@@ -359,7 +359,7 @@ public class ChatService {
         PurchasePost post = getPurchasePost(roomId);
         // 방장만 마감할 수 있다
         if (!post.getCreator().getId().equals(currentMember().getId())) {
-            throw new AccessDeniedException("방장만 공동구매를 완료할 수 있습니다.");
+            throw new BusinessException(ErrorCode.PURCHASE_OWNER_ONLY);
         }
         // 이미 완료된 공동구매면 알림을 다시 보내지 않는다
         if (post.getJoinStatus() == JoinStatus.CLOSE) {
@@ -384,16 +384,16 @@ public class ChatService {
 
     private Member currentMember() {
         return memberRepository.findById(AuthMember.currentId())
-                .orElseThrow(() -> new EntityNotFoundException("member not found"));
+                .orElseThrow(ErrorCode.MEMBER_NOT_FOUND::exception);
     }
 
     private ChatRoom getRoom(Long roomId, ChatRoomType type) {
         return chatRoomRepository.findByIdAndType(roomId, type)
-                .orElseThrow(() -> new EntityNotFoundException("room cannot find"));
+                .orElseThrow(ErrorCode.CHAT_ROOM_NOT_FOUND::exception);
     }
 
     private PurchasePost getPurchasePost(Long roomId) {
         return purchasePostRepository.findByChatRoomId(roomId)
-                .orElseThrow(() -> new EntityNotFoundException("room cannot find"));
+                .orElseThrow(ErrorCode.CHAT_ROOM_NOT_FOUND::exception);
     }
 }

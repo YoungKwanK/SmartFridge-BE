@@ -1,5 +1,6 @@
 package com.be16_2nd.SmartFridge.chat.service;
 
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
 import com.be16_2nd.SmartFridge.member.repository.MemberRepository;
 
 import java.util.UUID;
@@ -76,7 +77,7 @@ class ChatMessageValidationTest {
         long before = chatMessageRepository.count();
 
         assertThatThrownBy(() -> send(contents, List.of()))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("빈 메시지");
         assertThat(chatMessageRepository.count()).isEqualTo(before);
     }
@@ -95,7 +96,7 @@ class ChatMessageValidationTest {
 
         assertThat(send(max, List.of()).getContents()).hasSize(ChatMessage.MAX_CONTENTS_LENGTH);
         assertThatThrownBy(() -> send(max + "가", List.of()))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BusinessException.class)
                 .hasMessageContaining(ChatMessage.MAX_CONTENTS_LENGTH + "자");
     }
 

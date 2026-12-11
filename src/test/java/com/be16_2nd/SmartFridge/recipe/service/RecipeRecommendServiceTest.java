@@ -1,5 +1,6 @@
 package com.be16_2nd.SmartFridge.recipe.service;
 
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
 import com.be16_2nd.SmartFridge.common.service.FridgeAccessValidator;
 import com.be16_2nd.SmartFridge.food.domain.Food;
 import com.be16_2nd.SmartFridge.food.repository.FoodRepository;
@@ -23,7 +24,6 @@ import com.be16_2nd.SmartFridge.recipe.repository.IngredientRepository;
 import com.be16_2nd.SmartFridge.recipe.repository.RecipeIngredientRepository;
 import com.be16_2nd.SmartFridge.recipe.repository.RecipeMatch;
 import com.be16_2nd.SmartFridge.recipe.repository.RecipeRepository;
-import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -163,8 +163,8 @@ class RecipeRecommendServiceTest {
     void 추천_개수는_1에서_50_사이다() {
         assertThat(RecipeRecommendService.normalizeSize(null)).isEqualTo(20);
         assertThat(RecipeRecommendService.normalizeSize(50)).isEqualTo(50);
-        assertThatThrownBy(() -> service.recommend(fridgeId, 0)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> service.recommend(fridgeId, 51)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.recommend(fridgeId, 0)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.recommend(fridgeId, 51)).isInstanceOf(BusinessException.class);
         verifyNoInteractions(fridgeAccessValidator);
     }
 
@@ -225,7 +225,7 @@ class RecipeRecommendServiceTest {
                 .thenReturn(new FridgeAccessValidator.FridgeContext(fridge, me, Type.COMMON));
         when(recipeRepository.findById(999L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.detail(fridgeId, 999L)).isInstanceOf(EntityNotFoundException.class);
+        assertThatThrownBy(() -> service.detail(fridgeId, 999L)).isInstanceOf(BusinessException.class);
         verifyNoInteractions(foodRepository, recipeIngredientRepository);
     }
 
@@ -269,10 +269,10 @@ class RecipeRecommendServiceTest {
     @Test
     void 검색어는_LIKE_특수문자를_이스케이프하고_비거나_길면_막는다() {
         assertThat(RecipeRecommendService.toLikeKeyword("100%_순수!")).isEqualTo("100!%!_순수!!");
-        assertThatThrownBy(() -> service.search(fridgeId, "   ", null, null)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.search(fridgeId, "   ", null, null)).isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> service.search(fridgeId, "가".repeat(51), null, null))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> service.search(fridgeId, "계란", -1, null)).isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.search(fridgeId, "계란", -1, null)).isInstanceOf(BusinessException.class);
         verifyNoInteractions(fridgeAccessValidator);
     }
 
@@ -348,12 +348,12 @@ class RecipeRecommendServiceTest {
     @Test
     void 재료는_1개에서_10개까지_고를_수_있다() {
         assertThatThrownBy(() -> service.recommendByIngredients(fridgeId, null, null))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> service.recommendByIngredients(fridgeId, List.of(), null))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BusinessException.class);
         List<Long> eleven = java.util.stream.LongStream.rangeClosed(1, 11).boxed().toList();
         assertThatThrownBy(() -> service.recommendByIngredients(fridgeId, eleven, null))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BusinessException.class);
         // 같은 재료를 여러 번 넘기면 하나로 센다
         assertThat(RecipeRecommendService.normalizeSelectedIds(List.of(1L, 1L, 2L))).containsExactly(1L, 2L);
         verifyNoInteractions(fridgeAccessValidator);

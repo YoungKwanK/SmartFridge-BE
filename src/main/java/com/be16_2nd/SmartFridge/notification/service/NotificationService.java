@@ -1,5 +1,7 @@
 package com.be16_2nd.SmartFridge.notification.service;
 
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
+import com.be16_2nd.SmartFridge.common.exception.ErrorCode;
 import com.be16_2nd.SmartFridge.common.auth.AuthMember;
 import com.be16_2nd.SmartFridge.post.domain.Post;
 import com.be16_2nd.SmartFridge.post.domain.PostComment;
@@ -23,7 +25,6 @@ import com.be16_2nd.SmartFridge.notification.dto.NotificationInfo;
 import com.be16_2nd.SmartFridge.notification.dto.NotificationReadReqDto;
 import com.be16_2nd.SmartFridge.notification.dto.NotificationResDto;
 import com.be16_2nd.SmartFridge.notification.repository.NotificationRepository;
-import jakarta.persistence.EntityNotFoundException;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -142,7 +143,7 @@ public class NotificationService {
                 break;
 
             default:
-                throw new IllegalArgumentException("지원하지 않는 알림 타입입니다. : " + notificationType);
+                throw new BusinessException(ErrorCode.INVALID_INPUT, "지원하지 않는 알림 타입입니다. : " + notificationType);
         }
 
         return NotificationInfo.builder()
@@ -228,7 +229,7 @@ public class NotificationService {
     public void deleteNotification(Long notificationId) {
         // 본인 알림만 삭제 가능 (다른 사용자의 알림 id 는 존재하지 않는 알림으로 처리)
         Notification notification = notificationRepository.findByIdAndReceiver(notificationId, getCurrentMember())
-                .orElseThrow(() -> new EntityNotFoundException("존재하지 않는 알림입니다."));
+                .orElseThrow(ErrorCode.NOTIFICATION_NOT_FOUND::exception);
         notificationRepository.delete(notification);
     }
 
@@ -247,7 +248,7 @@ public class NotificationService {
 
     private Member getCurrentMember() {
         return memberRepository.findById(AuthMember.currentId())
-                .orElseThrow(() -> new EntityNotFoundException("없는 사용자입니다."));
+                .orElseThrow(ErrorCode.MEMBER_NOT_FOUND::exception);
     }
 
     // 알림 배지에 표시할 최신 5개 알림

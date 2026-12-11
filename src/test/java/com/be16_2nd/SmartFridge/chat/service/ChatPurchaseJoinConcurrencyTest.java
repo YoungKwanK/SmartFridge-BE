@@ -1,5 +1,6 @@
 package com.be16_2nd.SmartFridge.chat.service;
 
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
 import com.be16_2nd.SmartFridge.member.repository.MemberRepository;
 
 import java.util.UUID;
@@ -86,7 +87,7 @@ class ChatPurchaseJoinConcurrencyTest {
                 start.await();
                 try {
                     chatService.addParticipantToPurchaseChat(roomId);
-                } catch (IllegalArgumentException e) {
+                } catch (BusinessException e) {
                     rejected.incrementAndGet();
                 } finally {
                     SecurityContextHolder.clearContext();

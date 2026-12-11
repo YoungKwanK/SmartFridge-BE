@@ -1,5 +1,7 @@
 package com.be16_2nd.SmartFridge.food.service;
 
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
+import com.be16_2nd.SmartFridge.common.exception.ErrorCode;
 import com.be16_2nd.SmartFridge.common.service.FridgeAccessValidator;
 import com.be16_2nd.SmartFridge.food.domain.Category;
 import com.be16_2nd.SmartFridge.food.domain.FoodHistory;
@@ -11,7 +13,6 @@ import com.be16_2nd.SmartFridge.food.dto.ReportScope;
 import com.be16_2nd.SmartFridge.food.repository.FoodHistoryRepository;
 import com.be16_2nd.SmartFridge.fridge.domain.Type;
 import lombok.RequiredArgsConstructor;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -52,7 +53,7 @@ public class FoodReportService {
         FridgeAccessValidator.FridgeContext context = fridgeAccessValidator.validate(fridgeId);
         // 냉장고 전체 리포트에는 다른 멤버의 비공유 식품 기록도 들어가므로 관리자만 본다 (식품 목록과 같은 공개 범위)
         if (scope == ReportScope.FRIDGE && context.type() != Type.MANAGER) {
-            throw new AccessDeniedException("냉장고 전체 리포트는 관리자만 볼 수 있어요.");
+            throw new BusinessException(ErrorCode.FRIDGE_MANAGER_ONLY, "냉장고 전체 리포트는 관리자만 볼 수 있어요.");
         }
         // 내 리포트: 내가 등록한 식품 기준 (공유 식품을 다른 멤버가 처리했어도 등록자의 기록)
         UUID memberId = scope == ReportScope.MY ? context.member().getId() : null;
@@ -276,10 +277,10 @@ public class FoodReportService {
         try {
             parsed = YearMonth.parse(month.trim());
         } catch (DateTimeParseException e) {
-            throw new IllegalArgumentException("월은 2026-11 형식으로 보내 주세요.");
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "월은 2026-11 형식으로 보내 주세요.");
         }
         if (parsed.isAfter(now)) {
-            throw new IllegalArgumentException("아직 오지 않은 달의 리포트는 볼 수 없어요.");
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "아직 오지 않은 달의 리포트는 볼 수 없어요.");
         }
         return parsed;
     }

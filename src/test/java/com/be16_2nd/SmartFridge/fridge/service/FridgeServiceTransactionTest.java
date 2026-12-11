@@ -1,5 +1,6 @@
 package com.be16_2nd.SmartFridge.fridge.service;
 
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
 import java.util.UUID;
 
 import com.be16_2nd.SmartFridge.chat.service.ManagerChatRoomLifecycle;
@@ -13,7 +14,6 @@ import com.be16_2nd.SmartFridge.member.domain.Member;
 import com.be16_2nd.SmartFridge.member.domain.SocialType;
 import com.be16_2nd.SmartFridge.member.repository.MemberRepository;
 import com.be16_2nd.SmartFridge.member.service.MemberService;
-import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -90,7 +90,7 @@ class FridgeServiceTransactionTest {
         });
 
         login(joiner);
-        assertThatThrownBy(() -> fridgeService.joinFridge(inviteCode)).isInstanceOf(EntityNotFoundException.class);
+        assertThatThrownBy(() -> fridgeService.joinFridge(inviteCode)).isInstanceOf(BusinessException.class);
 
         transactionTemplate.executeWithoutResult(s -> {
             Fridge fridge = fridgeRepository.findById(fridgeId).orElseThrow();

@@ -1,5 +1,6 @@
 package com.be16_2nd.SmartFridge.food.service;
 
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
 import com.be16_2nd.SmartFridge.common.dto.CommonErrorDto;
 import com.be16_2nd.SmartFridge.common.service.CommonExceptionHandler;
 import com.be16_2nd.SmartFridge.common.service.FridgeAccessValidator;
@@ -81,19 +82,19 @@ class FoodUpdateErrorTest {
         givenMyFood();
 
         assertThatThrownBy(() -> foodService.updateFood(fridgeId, foodId, updateDto(null, 9, 30)))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BusinessException.class)
                 .hasMessage("유통기한 날짜는 필수입니다.");
     }
 
     @Test
     void 범위를_벗어난_시각은_400으로_안내한다() {
         assertThatThrownBy(() -> Food.expirationOf(date, 24, 0))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("23시 59분");
         assertThatThrownBy(() -> Food.expirationOf(date, 10, 60))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> Food.expirationOf(date, -1, 0))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BusinessException.class);
     }
 
     @Test

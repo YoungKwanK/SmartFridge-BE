@@ -1,6 +1,7 @@
 package com.be16_2nd.SmartFridge.common.auth;
 
 import com.be16_2nd.SmartFridge.common.dto.CommonErrorDto;
+import com.be16_2nd.SmartFridge.common.exception.ErrorCode;
 import tools.jackson.databind.ObjectMapper;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -19,11 +20,12 @@ public class JwtAuthenticationHandler implements AuthenticationEntryPoint {
 
     @Override
     public void commence(HttpServletRequest request, HttpServletResponse response, org.springframework.security.core.AuthenticationException authException) throws IOException, ServletException {
-        log.error(authException.getMessage());
+        log.warn("인증 실패 {} {}: {}", request.getMethod(), request.getRequestURI(), authException.getMessage());
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
         response.setContentType("application/json");
         response.setCharacterEncoding("UTF-8");
-        CommonErrorDto dto = new CommonErrorDto(401, "token has not found");
+        ErrorCode code = ErrorCode.UNAUTHORIZED;
+        CommonErrorDto dto = new CommonErrorDto(code.getStatus().value(), code.getMessage(), code.name());
         ObjectMapper objectMapper = new ObjectMapper();
         String body = objectMapper.writeValueAsString(dto);
         PrintWriter printWriter = response.getWriter();

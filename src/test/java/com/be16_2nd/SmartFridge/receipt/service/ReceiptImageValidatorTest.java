@@ -1,5 +1,6 @@
 package com.be16_2nd.SmartFridge.receipt.service;
 
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
 import com.be16_2nd.SmartFridge.common.ai.AiImage;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;
@@ -25,19 +26,19 @@ class ReceiptImageValidatorTest {
     @Test
     void 지원하지_않는_형식은_막는다() {
         assertThatThrownBy(() -> validate(HEIC, "image/jpeg"))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("jpg, png, webp");
         assertThatThrownBy(() -> validate("<html>".getBytes(), "image/jpeg"))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BusinessException.class);
     }
 
     @Test
     void 사진이_없거나_비어_있으면_막는다() {
         assertThatThrownBy(() -> ReceiptImageValidator.validate(null))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("사진을 올려");
         assertThatThrownBy(() -> validate(new byte[0], "image/jpeg"))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BusinessException.class);
     }
 
     @Test
@@ -46,7 +47,7 @@ class ReceiptImageValidatorTest {
         System.arraycopy(JPEG, 0, large, 0, JPEG.length);
 
         assertThatThrownBy(() -> validate(large, "image/jpeg"))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("5MB");
     }
 

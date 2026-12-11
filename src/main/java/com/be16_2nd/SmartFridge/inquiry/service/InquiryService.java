@@ -1,5 +1,7 @@
 package com.be16_2nd.SmartFridge.inquiry.service;
 
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
+import com.be16_2nd.SmartFridge.common.exception.ErrorCode;
 import com.be16_2nd.SmartFridge.common.auth.AuthMember;
 import com.be16_2nd.SmartFridge.common.service.FridgeAccessValidator;
 import com.be16_2nd.SmartFridge.common.service.S3Uploader;
@@ -15,10 +17,8 @@ import com.be16_2nd.SmartFridge.member.repository.MemberRepository;
 import com.be16_2nd.SmartFridge.member.service.AdminAccountProvider;
 import com.be16_2nd.SmartFridge.notification.domain.NotificationType;
 import com.be16_2nd.SmartFridge.notification.service.NotificationService;
-import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,7 +45,7 @@ public class InquiryService {
     public Long create(InquiryCreateDto inquiryCreateDto) {
 
         Member sender = memberRepository.findById(AuthMember.currentId())
-                .orElseThrow(()-> new EntityNotFoundException("등록되지 않은 사용자입니다."));
+                .orElseThrow(ErrorCode.MEMBER_NOT_FOUND::exception);
         Member receiver = adminAccountProvider.getAdmin();
 
         // 업로드 전에 전부 검증 (일부만 올라가는 것을 막는다)
@@ -68,14 +68,14 @@ public class InquiryService {
 
     @Transactional(readOnly = true)
     public List<InquiryResDto> findMyInquiry(){
-        Member member = memberRepository.findById(AuthMember.currentId()).orElseThrow(()->new EntityNotFoundException("존재하지 않는 사용자 입니다"));
+        Member member = memberRepository.findById(AuthMember.currentId()).orElseThrow(ErrorCode.MEMBER_NOT_FOUND::exception);
         return inquiryRepository.findAllByMember(member).stream()
                 .map(i-> InquiryResDto.fromEntity(i)).collect(Collectors.toList());
     }
 
     public Long updateInquiry(Long inquiryId, InquiryUpdateDto inquiryUpdateDto){
         Inquiry inquiry = inquiryRepository.findById(inquiryId)
-                .orElseThrow(() -> new EntityNotFoundException("존재하지 않는 글입니다."));
+                .orElseThrow(ErrorCode.INQUIRY_NOT_FOUND::exception);
         validateOwner(inquiry, "본인 문의만 수정할 수 있습니다.");
         inquiry.validateEditable();
 
@@ -108,7 +108,7 @@ public class InquiryService {
     }
 
     public Long deleteInquiry(Long inquiryId){
-        Inquiry inquiry = inquiryRepository.findById(inquiryId).orElseThrow(()->new EntityNotFoundException("존재하지 않는 글입니다."));
+        Inquiry inquiry = inquiryRepository.findById(inquiryId).orElseThrow(ErrorCode.INQUIRY_NOT_FOUND::exception);
         validateOwner(inquiry, "본인 문의만 삭제할 수 있습니다.");
         List<String> imageUrls = inquiry.getInquiryImages().stream()
                 .map(InquiryImage::getImageUrl)
@@ -119,9 +119,9 @@ public class InquiryService {
     }
 
     private void validateOwner(Inquiry inquiry, String message) {
-        Member member = memberRepository.findById(AuthMember.currentId()).orElseThrow(()->new EntityNotFoundException("존재하지 않는 사용자입니다."));
+        Member member = memberRepository.findById(AuthMember.currentId()).orElseThrow(ErrorCode.MEMBER_NOT_FOUND::exception);
         if (!inquiry.isOwner(member)) {
-            throw new AccessDeniedException(message);
+            throw new BusinessException(ErrorCode.INQUIRY_FORBIDDEN, message);
         }
     }
 }

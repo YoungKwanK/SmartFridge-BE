@@ -1,5 +1,7 @@
 package com.be16_2nd.SmartFridge.recipe.service;
 
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
+import com.be16_2nd.SmartFridge.common.exception.ErrorCode;
 import com.be16_2nd.SmartFridge.common.ai.AiClient;
 import com.be16_2nd.SmartFridge.common.ai.AiEffort;
 import com.be16_2nd.SmartFridge.common.ai.AiException;
@@ -106,7 +108,7 @@ public class RecipeAiRecommendService {
             return DEFAULT_SIZE;
         }
         if (size < 1 || size > MAX_SIZE) {
-            throw new IllegalArgumentException("AI 추천 개수는 1에서 " + MAX_SIZE + " 사이로 입력해 주세요.");
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "AI 추천 개수는 1에서 " + MAX_SIZE + " 사이로 입력해 주세요.");
         }
         return size;
     }

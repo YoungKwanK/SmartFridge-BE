@@ -1,5 +1,6 @@
 package com.be16_2nd.SmartFridge.common.service;
 
+import com.be16_2nd.SmartFridge.common.exception.ErrorCode;
 import com.be16_2nd.SmartFridge.post.domain.Post;
 import com.be16_2nd.SmartFridge.post.domain.PostLike;
 import com.be16_2nd.SmartFridge.post.repository.PostLikeRepository;
@@ -9,7 +10,6 @@ import com.be16_2nd.SmartFridge.member.domain.Member;
 import com.be16_2nd.SmartFridge.member.repository.MemberRepository;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
-import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
@@ -70,8 +70,8 @@ public class RabbitMqService {
         ObjectMapper objectMapper = new ObjectMapper();
         RabbitMqDto dto = objectMapper.readValue(messageBody, RabbitMqDto.class);
 
-        Member member = memberRepository.findById(dto.getMemberId()).orElseThrow(() -> new EntityNotFoundException("없는 사용자입니다."));
-        Post post = postRepository.findById(dto.getPostId()).orElseThrow(() -> new EntityNotFoundException("없는 게시글입니다."));
+        Member member = memberRepository.findById(dto.getMemberId()).orElseThrow(ErrorCode.MEMBER_NOT_FOUND::exception);
+        Post post = postRepository.findById(dto.getPostId()).orElseThrow(ErrorCode.POST_NOT_FOUND::exception);
 
         if (dto.getStatsType() == RabbitMqDto.StatsType.LIKE) {
             if (!postLikeRepository.existsByMemberAndPost(member, post)) {

@@ -1,5 +1,7 @@
 package com.be16_2nd.SmartFridge.fridge.service;
 
+import com.be16_2nd.SmartFridge.common.exception.ErrorCode;
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
 import com.be16_2nd.SmartFridge.chat.service.ChatService;
 import com.be16_2nd.SmartFridge.chat.service.ManagerChatRoomLifecycle;
 import com.be16_2nd.SmartFridge.common.service.FridgeAccessValidator;
@@ -90,7 +92,8 @@ class FridgeLeaveFoodRuleTest {
                 .thenReturn(new FridgeAccessValidator.FridgeContext(fridge, manager, Type.MANAGER));
 
         assertThatThrownBy(() -> fridgeService.leaveFridge(fridgeId))
-                .hasMessage("COMMON만 나갈수 있습니다");
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.FRIDGE_MANAGER_CANNOT_LEAVE);
 
         verify(foodRepository, never()).releaseAllByFridgeAndMember(any(), any());
     }
@@ -134,7 +137,7 @@ class FridgeLeaveFoodRuleTest {
                 .thenReturn(List.of(FridgeMember.builder().fridge(fridge).member(manager).type(Type.MANAGER).build()));
 
         assertThatThrownBy(() -> memberService.delete())
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BusinessException.class);
 
         verify(foodRepository, never()).releaseAllByMember(any());
         verify(memberRepository, never()).delete(any());

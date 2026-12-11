@@ -1,5 +1,7 @@
 package com.be16_2nd.SmartFridge.post.service;
 
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
+import com.be16_2nd.SmartFridge.common.exception.ErrorCode;
 import com.be16_2nd.SmartFridge.common.auth.AuthMember;
 import com.be16_2nd.SmartFridge.chat.domain.PurchasePost;
 import com.be16_2nd.SmartFridge.chat.repository.PurchasePostRepository;
@@ -22,7 +24,6 @@ import com.be16_2nd.SmartFridge.member.domain.Member;
 import com.be16_2nd.SmartFridge.member.repository.MemberRepository;
 import com.be16_2nd.SmartFridge.notification.domain.NotificationType;
 import com.be16_2nd.SmartFridge.notification.service.NotificationService;
-import jakarta.persistence.EntityNotFoundException;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -31,7 +32,6 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -112,21 +112,21 @@ public class PostService {
         // 수정으로 공지사항을 만드는 것도 작성과 같이 관리자만 가능
         validateCategory(updateDto.getCategory(), context.type());
 
-        Post post = postRepository.findById(postId).orElseThrow(() -> new EntityNotFoundException("없는 게시글입니다"));
+        Post post = postRepository.findById(postId).orElseThrow(ErrorCode.POST_NOT_FOUND::exception);
 
         if (!post.getFridge().getId().equals(fridgeId)) {
-            throw new AccessDeniedException("해당 냉장고에 속한 게시글이 아닙니다.");
+            throw new BusinessException(ErrorCode.POST_NOT_IN_FRIDGE);
         }
 
-        Member member = memberRepository.findById(AuthMember.currentId()).orElseThrow(() -> new EntityNotFoundException("없는 사용자 입니다."));
+        Member member = memberRepository.findById(AuthMember.currentId()).orElseThrow(ErrorCode.MEMBER_NOT_FOUND::exception);
 
         if (!post.getMember().getId().equals(member.getId())) {
-            throw new AccessDeniedException("수정 권한이 없습니다.");
+            throw new BusinessException(ErrorCode.POST_FORBIDDEN);
         }
 
         // 공동구매 글은 채팅방과 연결되어 있어서 다른 카테고리와 서로 바꿀 수 없다
         if ((post.getCategory() == PostCategory.공동구매) != (updateDto.getCategory() == PostCategory.공동구매)) {
-            throw new IllegalArgumentException("공동구매 글은 카테고리를 바꿀 수 없습니다.");
+            throw new BusinessException(ErrorCode.PURCHASE_CATEGORY_LOCKED);
         }
 
         List<String> newImageUrls = updateDto.getImageUrls() != null ?
@@ -158,17 +158,17 @@ public class PostService {
     public void deletePost(Long fridgeId, Long postId) {
         fridgeAccessValidator.validate(fridgeId);
 
-        Post post = postRepository.findById(postId).orElseThrow(() -> new EntityNotFoundException("없는 게시글입니다."));
+        Post post = postRepository.findById(postId).orElseThrow(ErrorCode.POST_NOT_FOUND::exception);
 
         if (!post.getFridge().getId().equals(fridgeId)) {
-            throw new AccessDeniedException("해당 냉장고에 속한 게시글이 아닙니다.");
+            throw new BusinessException(ErrorCode.POST_NOT_IN_FRIDGE);
         }
 
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        Member member = memberRepository.findById(AuthMember.parse(authentication.getName())).orElseThrow(() -> new EntityNotFoundException("없는 사용자 입니다."));
+        Member member = memberRepository.findById(AuthMember.parse(authentication.getName())).orElseThrow(ErrorCode.MEMBER_NOT_FOUND::exception);
 
         if (!post.getMember().getId().equals(member.getId())) {
-            throw new AccessDeniedException("삭제 권한이 없습니다.");
+            throw new BusinessException(ErrorCode.POST_FORBIDDEN);
         }
 
         // 공동구매 글이면 채팅방은 남기고 연결만 끊는다
@@ -183,10 +183,10 @@ public class PostService {
         FridgeContext context = fridgeAccessValidator.validate(fridgeId);
         Member member = context.member();
         Post post = postRepository.findById(postId)
-                .orElseThrow(() -> new EntityNotFoundException("게시글 없음."));
+                .orElseThrow(ErrorCode.POST_NOT_FOUND::exception);
 
         if(!post.getFridge().getId().equals(fridgeId)){
-            throw new AccessDeniedException("해당 냉장고의 게시글이 아닙니다.");
+            throw new BusinessException(ErrorCode.POST_NOT_IN_FRIDGE);
         }
 
         postStatsService.incrementViewCount(post.getId());
@@ -276,10 +276,10 @@ public class PostService {
         FridgeContext context = fridgeAccessValidator.validate(fridgeId);
         Member member = context.member();
         Post post = postRepository.findById(postId)
-                .orElseThrow(() -> new EntityNotFoundException("게시글 없음."));
+                .orElseThrow(ErrorCode.POST_NOT_FOUND::exception);
 
         if (!post.getFridge().getId().equals(fridgeId)) {
-            throw new AccessDeniedException("해당 냉장고의 게시글이 아닙니다.");
+            throw new BusinessException(ErrorCode.POST_NOT_IN_FRIDGE);
         }
         postStatsService.addLike(post.getId(), member.getId());
         rabbitMqService.publishLikeUpdate(post.getId(),member.getId());
@@ -289,10 +289,10 @@ public class PostService {
         FridgeContext context = fridgeAccessValidator.validate(fridgeId);
         Member member = context.member();
         Post post = postRepository.findById(postId)
-                .orElseThrow(() -> new EntityNotFoundException("게시글 없음."));
+                .orElseThrow(ErrorCode.POST_NOT_FOUND::exception);
 
         if (!post.getFridge().getId().equals(fridgeId)) {
-            throw new AccessDeniedException("해당 냉장고의 게시글이 아닙니다.");
+            throw new BusinessException(ErrorCode.POST_NOT_IN_FRIDGE);
         }
         postStatsService.removeLike(post.getId(), member.getId());
         rabbitMqService.publishUnLikeUpdate(post.getId(),member.getId());
@@ -308,17 +308,17 @@ public class PostService {
     public boolean togglePin(Long fridgeId, Long postId) {
         FridgeContext context = fridgeAccessValidator.validate(fridgeId);
         if (context.type() != Type.MANAGER) {
-            throw new AccessDeniedException("게시글 고정은 냉장고 관리자만 할 수 있습니다.");
+            throw new BusinessException(ErrorCode.NOTICE_MANAGER_ONLY);
         }
 
         Post post = postRepository.findById(postId)
-                .orElseThrow(() -> new EntityNotFoundException("없는 게시글입니다."));
+                .orElseThrow(ErrorCode.POST_NOT_FOUND::exception);
         if (!post.getFridge().getId().equals(fridgeId)) {
-            throw new AccessDeniedException("해당 냉장고에 속한 게시글이 아닙니다.");
+            throw new BusinessException(ErrorCode.POST_NOT_IN_FRIDGE);
         }
 
         if (!post.isPinned() && post.getCategory() != PostCategory.공지사항) {
-            throw new IllegalArgumentException("공지사항만 상단에 고정할 수 있습니다.");
+            throw new BusinessException(ErrorCode.NOTICE_ONLY_PINNABLE);
         }
 
         post.togglePin();
@@ -328,10 +328,10 @@ public class PostService {
     // 카테고리 필수, 공지사항은 냉장고 관리자만
     private void validateCategory(PostCategory category, Type memberType) {
         if (category == null) {
-            throw new IllegalArgumentException("카테고리를 선택해주세요.");
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "카테고리를 선택해주세요.");
         }
         if (category == PostCategory.공지사항 && memberType != Type.MANAGER) {
-            throw new AccessDeniedException("공지사항은 해당 냉장고의 매니저만 작성할 수 있습니다.");
+            throw new BusinessException(ErrorCode.NOTICE_MANAGER_ONLY);
         }
     }
 
@@ -341,12 +341,12 @@ public class PostService {
         if (maxParticipants == null
                 || maxParticipants < PurchasePost.MIN_PARTICIPANTS
                 || maxParticipants > PurchasePost.MAX_PARTICIPANTS) {
-            throw new IllegalArgumentException("모집 인원은 " + PurchasePost.MIN_PARTICIPANTS + "~"
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "모집 인원은 " + PurchasePost.MIN_PARTICIPANTS + "~"
                     + PurchasePost.MAX_PARTICIPANTS + "명이어야 합니다.");
         }
         String productUrl = createDto.getProductUrl();
         if (productUrl != null && (productUrl.length() > 255 || !productUrl.matches(PurchasePost.PRODUCT_URL_PATTERN))) {
-            throw new IllegalArgumentException("상품 링크는 http(s) 주소여야 합니다.");
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "상품 링크는 http(s) 주소여야 합니다.");
         }
     }
 
@@ -355,7 +355,7 @@ public class PostService {
         try {
             return PostCategory.valueOf(categoryName);
         } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("없는 카테고리입니다: " + categoryName);
+            throw new BusinessException(ErrorCode.CATEGORY_NOT_FOUND, "없는 카테고리예요: " + categoryName);
         }
     }
 

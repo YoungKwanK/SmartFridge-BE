@@ -1,13 +1,15 @@
 package com.be16_2nd.SmartFridge.common.auth;
 
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
+import com.be16_2nd.SmartFridge.common.exception.ErrorCode;
 import com.be16_2nd.SmartFridge.member.domain.Member;
 import com.be16_2nd.SmartFridge.member.repository.MemberRepository;
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
 import jakarta.annotation.PostConstruct;
-import jakarta.persistence.EntityNotFoundException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Component;
@@ -86,20 +88,25 @@ public class JwtTokenProvider {
     }
 
     public Member validateRt(String refreshToken) {
-        // rt 그 자체를 검증
-        Claims claims = Jwts.parser()
-                .verifyWith(secret_rt_key)
-                .build()
-                .parseSignedClaims(refreshToken)
-                .getPayload();
+        // rt 그 자체를 검증: 만료·위조·형식 오류는 다시 로그인해야 하는 401로 응답한다
+        Claims claims;
+        try {
+            claims = Jwts.parser()
+                    .verifyWith(secret_rt_key)
+                    .build()
+                    .parseSignedClaims(refreshToken)
+                    .getPayload();
+        } catch (JwtException | IllegalArgumentException e) {
+            throw new BusinessException(ErrorCode.INVALID_TOKEN);
+        }
 
         UUID memberId = AuthMember.parse(claims.getSubject());
-        Member member = memberRepository.findById(memberId).orElseThrow(() -> new EntityNotFoundException("member is not found"));
+        Member member = memberRepository.findById(memberId).orElseThrow(ErrorCode.MEMBER_NOT_FOUND::exception);
 
         // redis의 값과 비교하는 검증
         String redisRt = redisTemplate.opsForValue().get(memberId.toString());
         if (!refreshToken.equals(redisRt)) {
-            throw new IllegalArgumentException("잘못된 토큰 입니다.");
+            throw new BusinessException(ErrorCode.INVALID_TOKEN);
         }
 
         return member;

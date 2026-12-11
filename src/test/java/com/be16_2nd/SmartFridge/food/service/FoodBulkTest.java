@@ -1,5 +1,6 @@
 package com.be16_2nd.SmartFridge.food.service;
 
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
 import com.be16_2nd.SmartFridge.common.service.FridgeAccessValidator;
 import com.be16_2nd.SmartFridge.food.domain.Category;
 import com.be16_2nd.SmartFridge.food.domain.Food;
@@ -13,14 +14,12 @@ import com.be16_2nd.SmartFridge.food.repository.FoodRepository;
 import com.be16_2nd.SmartFridge.fridge.domain.Fridge;
 import com.be16_2nd.SmartFridge.fridge.domain.Type;
 import com.be16_2nd.SmartFridge.member.domain.Member;
-import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.security.access.AccessDeniedException;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -97,7 +96,7 @@ class FoodBulkTest {
         loginAs(Type.COMMON, milk, othersCake);
 
         assertThatThrownBy(() -> foodService.finishFoods(fridgeId, finish(FoodResult.폐기, 10L, 11L)))
-                .isInstanceOf(AccessDeniedException.class)
+                .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("케이크");
         verifyNothingWritten();
     }
@@ -120,7 +119,7 @@ class FoodBulkTest {
         loginAs(Type.COMMON, milk);
 
         assertThatThrownBy(() -> foodService.finishFoods(fridgeId, finish(FoodResult.소비, 10L, 99L)))
-                .isInstanceOf(EntityNotFoundException.class)
+                .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("99");
         verifyNothingWritten();
     }
@@ -133,16 +132,16 @@ class FoodBulkTest {
         loginAs(Type.MANAGER, milk, elsewhere);
 
         assertThatThrownBy(() -> foodService.finishFoods(fridgeId, finish(FoodResult.소비, 10L, 11L)))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BusinessException.class);
         verifyNothingWritten();
     }
 
     @Test
     void 처리_결과가_없거나_식품을_고르지_않으면_거부한다() {
         assertThatThrownBy(() -> foodService.finishFoods(fridgeId, finish(null, 10L)))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> foodService.finishFoods(fridgeId, finish(FoodResult.소비)))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BusinessException.class);
         verifyNoInteractions(fridgeAccessValidator, foodRepository, foodHistoryRepository);
     }
 
@@ -151,7 +150,7 @@ class FoodBulkTest {
         Long[] fiftyOne = LongStream.rangeClosed(1, 51).boxed().toArray(Long[]::new);
 
         assertThatThrownBy(() -> foodService.finishFoods(fridgeId, finish(FoodResult.폐기, fiftyOne)))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("50");
         verifyNoInteractions(fridgeAccessValidator, foodRepository, foodHistoryRepository);
     }
@@ -164,7 +163,7 @@ class FoodBulkTest {
         FoodBulkFinishDto dto = FoodBulkFinishDto.builder().foodIds(ids).result(FoodResult.소비).build();
 
         assertThatThrownBy(() -> foodService.finishFoods(fridgeId, dto))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BusinessException.class);
         verifyNoInteractions(foodRepository, foodHistoryRepository);
     }
 

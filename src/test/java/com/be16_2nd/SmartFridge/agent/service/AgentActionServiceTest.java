@@ -1,5 +1,7 @@
 package com.be16_2nd.SmartFridge.agent.service;
 
+import com.be16_2nd.SmartFridge.common.exception.ErrorCode;
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
 import com.be16_2nd.SmartFridge.agent.domain.AgentAction;
 import com.be16_2nd.SmartFridge.agent.domain.AgentActionStatus;
 import com.be16_2nd.SmartFridge.agent.domain.AgentActionType;
@@ -16,7 +18,6 @@ import com.be16_2nd.SmartFridge.food.service.FoodService;
 import com.be16_2nd.SmartFridge.fridge.domain.Fridge;
 import com.be16_2nd.SmartFridge.fridge.domain.Type;
 import com.be16_2nd.SmartFridge.member.domain.Member;
-import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -156,7 +157,7 @@ class AgentActionServiceTest {
         AgentAction action = pendingAction(other, AgentActionType.FINISH_CONSUMED, List.of(12L), LocalDateTime.now());
 
         assertThatThrownBy(() -> agentActionService.confirm(fridgeId, action.getId()))
-                .isInstanceOf(AccessDeniedException.class);
+                .isInstanceOf(BusinessException.class);
         verifyNoInteractions(foodService);
         assertThat(action.getStatus()).isEqualTo(AgentActionStatus.PENDING);
     }
@@ -167,7 +168,7 @@ class AgentActionServiceTest {
         when(agentActionRepository.findById(action.getId())).thenReturn(Optional.of(action));
 
         assertThatThrownBy(() -> agentActionService.confirm(fridgeId, action.getId()))
-                .isInstanceOf(EntityNotFoundException.class);
+                .isInstanceOf(BusinessException.class);
         verifyNoInteractions(foodService);
     }
 
@@ -199,12 +200,12 @@ class AgentActionServiceTest {
         AgentAction action = pendingAction(me, AgentActionType.FINISH_DISCARDED, List.of(12L, 15L), LocalDateTime.now());
         // 제안 뒤에 다른 멤버가 상추를 먼저 정리한 경우
         when(foodService.finishFoods(eq(fridgeId), any()))
-                .thenThrow(new EntityNotFoundException("식품을 찾을 수 없습니다. ID: [15]"));
+                .thenThrow(new BusinessException(ErrorCode.FOOD_NOT_FOUND, "식품을 찾을 수 없어요. ID: [15]"));
 
         assertThatThrownBy(() -> agentActionService.confirm(fridgeId, action.getId()))
-                .isInstanceOf(EntityNotFoundException.class)
+                .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("15");
-        verify(statusRecorder).markFailed(action.getId(), "식품을 찾을 수 없습니다. ID: [15]");
+        verify(statusRecorder).markFailed(action.getId(), "식품을 찾을 수 없어요. ID: [15]");
         assertThat(action.getStatus()).isEqualTo(AgentActionStatus.PENDING);
     }
 
@@ -246,7 +247,7 @@ class AgentActionServiceTest {
         AgentAction action = pendingAction(other, AgentActionType.FINISH_CONSUMED, List.of(12L), LocalDateTime.now());
 
         assertThatThrownBy(() -> agentActionService.cancel(fridgeId, action.getId()))
-                .isInstanceOf(AccessDeniedException.class);
+                .isInstanceOf(BusinessException.class);
         assertThat(action.getStatus()).isEqualTo(AgentActionStatus.PENDING);
     }
 

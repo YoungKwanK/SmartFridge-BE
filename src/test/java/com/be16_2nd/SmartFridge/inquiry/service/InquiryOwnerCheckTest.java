@@ -1,5 +1,6 @@
 package com.be16_2nd.SmartFridge.inquiry.service;
 
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
 import com.be16_2nd.SmartFridge.common.service.CommonExceptionHandler;
 import com.be16_2nd.SmartFridge.common.service.S3Uploader;
 import com.be16_2nd.SmartFridge.inquiry.domain.Inquiry;
@@ -10,7 +11,6 @@ import com.be16_2nd.SmartFridge.inquiry.repository.InquiryRepository;
 import com.be16_2nd.SmartFridge.member.domain.Member;
 import com.be16_2nd.SmartFridge.member.repository.MemberRepository;
 import com.be16_2nd.SmartFridge.notification.service.NotificationService;
-import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -72,7 +72,7 @@ class InquiryOwnerCheckTest {
         loginAs(other);
 
         assertThatThrownBy(() -> inquiryService.updateInquiry(inquiryId, updateDto("가로챈 제목")))
-                .isInstanceOf(AccessDeniedException.class);
+                .isInstanceOf(BusinessException.class);
 
         assertThat(inquiry.getTitle()).isEqualTo("원래 제목");
     }
@@ -100,7 +100,7 @@ class InquiryOwnerCheckTest {
         when(inquiryRepository.findById(inquiryId)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> inquiryService.updateInquiry(inquiryId, updateDto("수정된 제목")))
-                .isInstanceOf(EntityNotFoundException.class);
+                .isInstanceOf(BusinessException.class);
     }
 
     @Test
@@ -119,7 +119,7 @@ class InquiryOwnerCheckTest {
         loginAs(other);
 
         assertThatThrownBy(() -> inquiryService.deleteInquiry(inquiryId))
-                .isInstanceOf(AccessDeniedException.class);
+                .isInstanceOf(BusinessException.class);
 
         verify(inquiryRepository, never()).delete(any(Inquiry.class));
     }

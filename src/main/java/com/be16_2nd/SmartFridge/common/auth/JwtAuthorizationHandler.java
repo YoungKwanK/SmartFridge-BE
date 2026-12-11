@@ -1,6 +1,7 @@
 package com.be16_2nd.SmartFridge.common.auth;
 
 import com.be16_2nd.SmartFridge.common.dto.CommonErrorDto;
+import com.be16_2nd.SmartFridge.common.exception.ErrorCode;
 import tools.jackson.databind.ObjectMapper;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -18,12 +19,13 @@ import java.io.PrintWriter;
 public class JwtAuthorizationHandler implements AccessDeniedHandler {
     @Override
     public void handle(HttpServletRequest request, HttpServletResponse response, AccessDeniedException accessDeniedException) throws IOException, ServletException {
-        log.error(accessDeniedException.getMessage());
+        log.warn("권한 없음 {} {}: {}", request.getMethod(), request.getRequestURI(), accessDeniedException.getMessage());
         response.setStatus(HttpServletResponse.SC_FORBIDDEN);
         response.setContentType("application/json");
         response.setCharacterEncoding("UTF-8");
 
-        CommonErrorDto dto = new CommonErrorDto(403, "권한이 없습니다.");
+        ErrorCode code = ErrorCode.ACCESS_DENIED;
+        CommonErrorDto dto = new CommonErrorDto(code.getStatus().value(), code.getMessage(), code.name());
         ObjectMapper objectMapper = new ObjectMapper();
         String body = objectMapper.writeValueAsString(dto);
         PrintWriter printWriter = response.getWriter();

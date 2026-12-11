@@ -1,5 +1,7 @@
 package com.be16_2nd.SmartFridge.notification.service;
 
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
+import com.be16_2nd.SmartFridge.common.exception.ErrorCode;
 import com.be16_2nd.SmartFridge.common.auth.AuthMember;
 import com.be16_2nd.SmartFridge.member.domain.Member;
 import com.be16_2nd.SmartFridge.member.repository.MemberRepository;
@@ -8,7 +10,6 @@ import com.be16_2nd.SmartFridge.notification.domain.NotificationSettingType;
 import com.be16_2nd.SmartFridge.notification.dto.NotificationSettingDto;
 import com.be16_2nd.SmartFridge.notification.dto.NotificationSettingReqDto;
 import com.be16_2nd.SmartFridge.notification.repository.NotificationSettingRepository;
-import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -29,7 +30,7 @@ public class NotificationSettingService {
     // 알림 수신 여부 설정
     public void setNotification(NotificationSettingReqDto notificationSettingReqDto) {
         Member member = memberRepository.findById(AuthMember.currentId())
-                .orElseThrow(() -> new EntityNotFoundException("가입되지 않은 사용자입니다."));
+                .orElseThrow(ErrorCode.MEMBER_NOT_FOUND::exception);
 
         // 기존 설정 조회
         Map<NotificationSettingType, NotificationSetting> notificationSettingMap =
@@ -63,7 +64,7 @@ public class NotificationSettingService {
                     notificationSettingRepository.save(notificationSetting);
                 }
             } catch (IllegalArgumentException e) {
-                throw new IllegalArgumentException("알림 수신 설정 실패");
+                throw new BusinessException(ErrorCode.INVALID_INPUT, "알림 수신 설정 실패");
             }
 
         }

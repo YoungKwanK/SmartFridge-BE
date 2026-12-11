@@ -1,5 +1,7 @@
 package com.be16_2nd.SmartFridge.agent.service;
 
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
+import com.be16_2nd.SmartFridge.common.exception.ErrorCode;
 import com.be16_2nd.SmartFridge.agent.domain.AgentAction;
 import com.be16_2nd.SmartFridge.agent.domain.AgentActionStatus;
 import com.be16_2nd.SmartFridge.agent.domain.AgentActionType;
@@ -53,7 +55,7 @@ public class AgentActionService {
     /** 잘못 등록한 식품 1개를 기록 없이 지우자고 제안한다. */
     public AgentActionResDto proposeDelete(Long fridgeId, Long foodId) {
         if (foodId == null) {
-            throw new IllegalArgumentException("삭제할 식품을 선택해 주세요.");
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "삭제할 식품을 선택해 주세요.");
         }
         return propose(fridgeId, List.of(foodId), AgentActionType.DELETE);
     }
@@ -102,7 +104,7 @@ public class AgentActionService {
         FoodBulkResDto result;
         try {
             result = execute(fridgeId, action);
-        } catch (EntityNotFoundException | IllegalArgumentException | AccessDeniedException e) {
+        } catch (BusinessException | EntityNotFoundException | IllegalArgumentException | AccessDeniedException e) {
             // 제안 뒤에 식품이 이미 정리됐거나 권한이 바뀐 경우. 다시 눌러도 같으니 실패로 닫는다
             statusRecorder.markFailed(actionId, e.getMessage());
             throw e;
@@ -146,9 +148,9 @@ public class AgentActionService {
         FridgeAccessValidator.FridgeContext context = fridgeAccessValidator.validate(fridgeId);
         AgentAction action = agentActionRepository.findById(actionId)
                 .filter(found -> found.getFridgeId().equals(fridgeId))
-                .orElseThrow(() -> new EntityNotFoundException("제안을 찾을 수 없어요."));
+                .orElseThrow(ErrorCode.AGENT_ACTION_NOT_FOUND::exception);
         if (!action.isOwnedBy(context.member().getId())) {
-            throw new AccessDeniedException("내가 받은 제안만 확인하거나 취소할 수 있어요.");
+            throw new BusinessException(ErrorCode.AGENT_ACTION_FORBIDDEN);
         }
         if (!action.isPending()) {
             throw AgentActionException.alreadyProcessed();

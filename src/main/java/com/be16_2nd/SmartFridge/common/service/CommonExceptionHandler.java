@@ -1,15 +1,10 @@
 package com.be16_2nd.SmartFridge.common.service;
 
-import com.be16_2nd.SmartFridge.agent.exception.AgentActionException;
-import com.be16_2nd.SmartFridge.agent.exception.AgentChatException;
-import com.be16_2nd.SmartFridge.common.ai.AiException;
 import com.be16_2nd.SmartFridge.common.dto.CommonDto;
 import com.be16_2nd.SmartFridge.common.dto.CommonErrorDto;
-import com.be16_2nd.SmartFridge.inquiry.exception.InquiryConflictException;
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
+import com.be16_2nd.SmartFridge.common.exception.ErrorCode;
 import com.be16_2nd.SmartFridge.member.exception.SocialAccountConflictException;
-import com.be16_2nd.SmartFridge.receipt.exception.ReceiptException;
-import com.be16_2nd.SmartFridge.recipe.service.RecipeImportInProgressException;
-import com.be16_2nd.SmartFridge.recipe.source.RecipeSourceException;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.persistence.PersistenceException;
 import lombok.extern.slf4j.Slf4j;
@@ -19,63 +14,60 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.access.AuthorizationServiceException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.ErrorResponse;
 import org.springframework.transaction.TransactionSystemException;
+import org.springframework.validation.ObjectError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 
 import java.sql.SQLException;
 import java.util.Map;
-import java.util.NoSuchElementException;
 
 @Slf4j
 @ControllerAdvice
 public class CommonExceptionHandler {
-    @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<?> illergalException(IllegalArgumentException e){
-        log.error(e.getMessage());
-        return new ResponseEntity<>(new CommonErrorDto(HttpStatus.BAD_REQUEST.value(), e.getMessage()), HttpStatus.BAD_REQUEST);
+    // 서비스 규칙을 어긴 요청: ErrorCode 의 상태 코드와 코드 이름을 함께 내려준다
+    @ExceptionHandler(BusinessException.class)
+    public ResponseEntity<?> businessException(BusinessException e){
+        if (e.getStatus().is5xxServerError()) {
+            log.error(e.getMessage(), e);
+        } else {
+            log.warn("{}: {}", e.getErrorCode(), e.getMessage());
+        }
+        return errorResponse(e.getErrorCode(), e.getMessage());
     }
 
-    @ExceptionHandler(NoSuchElementException.class)
-    public ResponseEntity<?> noSuchException(NoSuchElementException e){
-        log.error(e.getMessage());
-        return new ResponseEntity<>(new CommonErrorDto(HttpStatus.NOT_FOUND.value(), e.getMessage()), HttpStatus.NOT_FOUND);
-    }
-
+    // 입력값 검증(@Valid) 실패: 필드 오류가 없으면(클래스 단위 검증) 첫 오류 문구, 그것도 없으면 기본 문구
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<?> methodArgumentNotValidException(MethodArgumentNotValidException e){
-        log.error(e.getMessage());
-        String errorMessage = e.getBindingResult().getFieldError().getDefaultMessage();
-        return new ResponseEntity<>(new CommonErrorDto(HttpStatus.BAD_REQUEST.value(), errorMessage), HttpStatus.BAD_REQUEST);
+        log.warn(e.getMessage());
+        ObjectError error = e.getBindingResult().getFieldError() != null
+                ? e.getBindingResult().getFieldError()
+                : e.getBindingResult().getAllErrors().stream().findFirst().orElse(null);
+        String message = error != null && error.getDefaultMessage() != null
+                ? error.getDefaultMessage() : ErrorCode.INVALID_INPUT.getMessage();
+        return errorResponse(ErrorCode.INVALID_INPUT, message);
     }
 
+    // 서비스는 BusinessException 을 쓰므로 여기 오는 것은 JPA 가 지연 로딩에서 행을 못 찾은 경우다.
+    // 예외 문구에 엔티티 클래스 이름이 담겨 있어 응답에는 기본 문구만 보낸다
     @ExceptionHandler(EntityNotFoundException.class)
     public ResponseEntity<?> entityNotFoundException(EntityNotFoundException e){
-        log.error(e.getMessage());
-        return new ResponseEntity<>(new CommonErrorDto(HttpStatus.NOT_FOUND.value(), e.getMessage()), HttpStatus.NOT_FOUND);
+        log.warn(e.getMessage());
+        return errorResponse(ErrorCode.RESOURCE_NOT_FOUND, ErrorCode.RESOURCE_NOT_FOUND.getMessage());
     }
 
-    // ControllerAdvice가 먼저 잡기 때문에 별도 처리가 없으면 Exception 처리기로 넘어가 500이 된다
+    // 인증 정보가 없거나 잘못됨(AuthMember)·메서드 보안 거부. ControllerAdvice 가 먼저 잡으므로 여기서 403 으로 응답한다
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<?> accessDeniedException(AccessDeniedException e){
-        log.error(e.getMessage());
-        return new ResponseEntity<>(new CommonErrorDto(HttpStatus.FORBIDDEN.value(), e.getMessage()), HttpStatus.FORBIDDEN);
+        log.warn(e.getMessage());
+        return errorResponse(ErrorCode.ACCESS_DENIED, ErrorCode.ACCESS_DENIED.getMessage());
     }
 
-    @ExceptionHandler(AuthorizationServiceException.class)
-    public ResponseEntity<?> authorizationServiceException(AuthorizationServiceException e){
-        log.error(e.getMessage());
-        return new ResponseEntity<>(new CommonErrorDto(HttpStatus.UNAUTHORIZED.value(), e.getMessage()), HttpStatus.UNAUTHORIZED);
-    }
-
-    @ExceptionHandler(InquiryConflictException.class)
-    public ResponseEntity<?> inquiryConflictException(InquiryConflictException e){
-        log.error(e.getMessage());
-        return new ResponseEntity<>(new CommonErrorDto(HttpStatus.CONFLICT.value(), e.getMessage()), HttpStatus.CONFLICT);
+    private static ResponseEntity<CommonErrorDto> errorResponse(ErrorCode code, String message) {
+        return new ResponseEntity<>(new CommonErrorDto(code.getStatus().value(), message, code.name()), code.getStatus());
     }
 
     // 같은 이메일이 다른 소셜 계정으로 가입돼 있음: 프론트가 기존 제공자로 이어서 로그인시킬 수 있게 코드와 제공자를 담는다
@@ -124,48 +116,7 @@ public class CommonExceptionHandler {
     }
 
     private ResponseEntity<?> concurrentUpdateConflict() {
-        return new ResponseEntity<>(new CommonErrorDto(HttpStatus.CONFLICT.value(),
-                "다른 멤버가 먼저 수정하거나 정리했어요. 목록을 새로 고친 뒤 다시 시도해 주세요."), HttpStatus.CONFLICT);
-    }
-
-    // AI 호출 실패: 원인에 맞는 상태 코드(502/503)를 예외가 들고 있다
-    @ExceptionHandler(AiException.class)
-    public ResponseEntity<?> aiException(AiException e){
-        log.error(e.getMessage());
-        return new ResponseEntity<>(new CommonErrorDto(e.getStatus().value(), e.getMessage()), e.getStatus());
-    }
-
-    @ExceptionHandler(RecipeSourceException.class)
-    public ResponseEntity<?> recipeSourceException(RecipeSourceException e){
-        log.error(e.getMessage());
-        return new ResponseEntity<>(new CommonErrorDto(HttpStatus.BAD_GATEWAY.value(), e.getMessage()), HttpStatus.BAD_GATEWAY);
-    }
-
-    @ExceptionHandler(RecipeImportInProgressException.class)
-    public ResponseEntity<?> recipeImportInProgressException(RecipeImportInProgressException e){
-        log.error(e.getMessage());
-        return new ResponseEntity<>(new CommonErrorDto(HttpStatus.CONFLICT.value(), e.getMessage()), HttpStatus.CONFLICT);
-    }
-
-    // AI 에이전트 제안을 확인·취소할 수 없는 상태: 이미 처리됨(409), 유효 시간 지남(410)
-    @ExceptionHandler(AgentActionException.class)
-    public ResponseEntity<?> agentActionException(AgentActionException e){
-        log.error(e.getMessage());
-        return new ResponseEntity<>(new CommonErrorDto(e.getStatus().value(), e.getMessage()), e.getStatus());
-    }
-
-    // AI 도우미 채팅을 쓸 수 없는 상태: 하루 사용 횟수 초과(429)
-    @ExceptionHandler(AgentChatException.class)
-    public ResponseEntity<?> agentChatException(AgentChatException e){
-        log.error(e.getMessage());
-        return new ResponseEntity<>(new CommonErrorDto(e.getStatus().value(), e.getMessage()), e.getStatus());
-    }
-
-    // 영수증 인식을 쓸 수 없는 상태: 하루 사용 횟수 초과(429)
-    @ExceptionHandler(ReceiptException.class)
-    public ResponseEntity<?> receiptException(ReceiptException e){
-        log.warn(e.getMessage());
-        return new ResponseEntity<>(new CommonErrorDto(e.getStatus().value(), e.getMessage()), e.getStatus());
+        return errorResponse(ErrorCode.CONCURRENT_UPDATE, ErrorCode.CONCURRENT_UPDATE.getMessage());
     }
 
     static final String INTERNAL_ERROR_MESSAGE = "서버에서 오류가 발생했어요. 잠시 후 다시 시도해 주세요.";
