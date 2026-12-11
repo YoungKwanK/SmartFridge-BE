@@ -16,8 +16,7 @@ public enum ErrorCode {
     // 공통
     INVALID_INPUT(HttpStatus.BAD_REQUEST, "요청을 처리할 수 없어요. 입력한 내용을 확인해 주세요."),
     INVALID_IMAGE(HttpStatus.BAD_REQUEST, "올릴 수 없는 이미지예요."),
-    // 401이 맞지만, 토큰 재발급 요청이 401을 받으면 프론트 axios 인터셉터가 끝나지 않는 재발급을 기다리며 멈춰서 400으로 둔다
-    INVALID_TOKEN(HttpStatus.BAD_REQUEST, "잘못된 토큰이에요."),
+    INVALID_TOKEN(HttpStatus.UNAUTHORIZED, "로그인 정보가 만료됐어요. 다시 로그인해 주세요."), // 예전 400 (만료·위조 토큰은 500)
     CONCURRENT_UPDATE(HttpStatus.CONFLICT, "다른 멤버가 먼저 수정하거나 정리했어요. 목록을 새로 고친 뒤 다시 시도해 주세요."),
 
     // 회원
@@ -62,9 +61,8 @@ public enum ErrorCode {
     CHAT_PARTICIPANT_NOT_FOUND(HttpStatus.NOT_FOUND, "채팅방 참여자가 아니에요."),
     CHAT_ROOM_FORBIDDEN(HttpStatus.FORBIDDEN, "이 채팅방에 권한이 없어요."), // 예전 401
     CHAT_INVALID_ACCESS(HttpStatus.FORBIDDEN, "잘못된 접근이에요."), // 예전 400
-    // 409가 맞지만, 프론트 채팅방 참여 창(RoomInfoModal)이 409를 "이미 참여 중"으로 보여 줘서 400으로 둔다
-    PURCHASE_CLOSED(HttpStatus.BAD_REQUEST, "모집이 끝난 공동구매예요."),
-    PURCHASE_FULL(HttpStatus.BAD_REQUEST, "정원이 다 찼어요."),
+    PURCHASE_CLOSED(HttpStatus.CONFLICT, "모집이 끝난 공동구매예요."), // 예전 400
+    PURCHASE_FULL(HttpStatus.CONFLICT, "정원이 다 찼어요."), // 예전 400
     PURCHASE_OWNER_ONLY(HttpStatus.FORBIDDEN, "방장만 공동구매를 완료할 수 있어요."),
 
     // 문의

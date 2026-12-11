@@ -5,6 +5,7 @@ import com.be16_2nd.SmartFridge.common.exception.ErrorCode;
 import com.be16_2nd.SmartFridge.member.domain.Member;
 import com.be16_2nd.SmartFridge.member.repository.MemberRepository;
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
@@ -87,12 +88,17 @@ public class JwtTokenProvider {
     }
 
     public Member validateRt(String refreshToken) {
-        // rt 그 자체를 검증
-        Claims claims = Jwts.parser()
-                .verifyWith(secret_rt_key)
-                .build()
-                .parseSignedClaims(refreshToken)
-                .getPayload();
+        // rt 그 자체를 검증: 만료·위조·형식 오류는 다시 로그인해야 하는 401로 응답한다
+        Claims claims;
+        try {
+            claims = Jwts.parser()
+                    .verifyWith(secret_rt_key)
+                    .build()
+                    .parseSignedClaims(refreshToken)
+                    .getPayload();
+        } catch (JwtException | IllegalArgumentException e) {
+            throw new BusinessException(ErrorCode.INVALID_TOKEN);
+        }
 
         UUID memberId = AuthMember.parse(claims.getSubject());
         Member member = memberRepository.findById(memberId).orElseThrow(ErrorCode.MEMBER_NOT_FOUND::exception);
