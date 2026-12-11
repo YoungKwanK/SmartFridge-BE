@@ -90,12 +90,16 @@ oauth:
     client-secret: ${NAVER_PW}
     redirect-uri: https://www.smart-fridge.cloud/oauth/naver/redirect
 
-# Kubernetes 프로브용 헬스 체크. health 외의 actuator 엔드포인트는 노출하지 않는다
+# 관리 포트(actuator)를 8081로 나눈다. Ingress는 8080만 연결하므로 외부에서 닿지 않고,
+# 클러스터 안 Prometheus만 8081의 /actuator/prometheus를 읽는다
+# 프로브는 8080의 /livez·/readyz를 본다 (아래 add-additional-paths)
 management:
+  server:
+    port: 8081
   endpoints:
     web:
       exposure:
-        include: health
+        include: health,prometheus
   endpoint:
     health:
       probes:
