@@ -1,5 +1,7 @@
 package com.be16_2nd.SmartFridge.chat.service.Validator;
 
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
+import com.be16_2nd.SmartFridge.common.exception.ErrorCode;
 import java.util.UUID;
 
 import com.be16_2nd.SmartFridge.chat.domain.ChatParticipant;
@@ -8,9 +10,7 @@ import com.be16_2nd.SmartFridge.chat.domain.ChatRoomType;
 import com.be16_2nd.SmartFridge.chat.repository.ChatParticipantRepository;
 import com.be16_2nd.SmartFridge.chat.repository.ChatRoomRepository;
 import com.be16_2nd.SmartFridge.fridge.repository.FridgeMemberRepository;
-import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
-import org.springframework.security.access.AuthorizationServiceException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,11 +27,11 @@ public class ChatRoomParticipantValidator {
     @Transactional(readOnly = true)
     public ChatParticipant validateParticipant(UUID memberId, Long roomId, ChatRoomType chatRoomType) {
         ChatRoom chatRoom = chatRoomRepository.findByIdAndType(roomId, chatRoomType)
-                .orElseThrow(() -> new EntityNotFoundException("해당 채팅방은 존재하지않습니다"));
+                .orElseThrow(ErrorCode.CHAT_ROOM_NOT_FOUND::exception);
         ChatParticipant participant = chatParticipantRepository.findByChatRoomIdAndMemberId(roomId, memberId)
-                .orElseThrow(() -> new AuthorizationServiceException("해당 채팅방에 권한이 없습니다."));
+                .orElseThrow(ErrorCode.CHAT_ROOM_FORBIDDEN::exception);
         if (!fridgeMemberRepository.existsByFridgeAndMember(chatRoom.getFridge(), participant.getMember())) {
-            throw new AuthorizationServiceException("해당 채팅방에 권한이 없습니다.");
+            throw new BusinessException(ErrorCode.CHAT_ROOM_FORBIDDEN);
         }
         return participant;
     }

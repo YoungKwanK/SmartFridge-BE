@@ -14,7 +14,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.access.AuthorizationServiceException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.ErrorResponse;
 import org.springframework.transaction.TransactionSystemException;
@@ -70,12 +69,6 @@ public class CommonExceptionHandler {
     public ResponseEntity<?> accessDeniedException(AccessDeniedException e){
         log.error(e.getMessage());
         return new ResponseEntity<>(new CommonErrorDto(HttpStatus.FORBIDDEN.value(), e.getMessage()), HttpStatus.FORBIDDEN);
-    }
-
-    @ExceptionHandler(AuthorizationServiceException.class)
-    public ResponseEntity<?> authorizationServiceException(AuthorizationServiceException e){
-        log.error(e.getMessage());
-        return new ResponseEntity<>(new CommonErrorDto(HttpStatus.UNAUTHORIZED.value(), e.getMessage()), HttpStatus.UNAUTHORIZED);
     }
 
     // 같은 이메일이 다른 소셜 계정으로 가입돼 있음: 프론트가 기존 제공자로 이어서 로그인시킬 수 있게 코드와 제공자를 담는다

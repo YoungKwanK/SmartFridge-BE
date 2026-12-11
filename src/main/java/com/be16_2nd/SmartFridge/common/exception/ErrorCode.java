@@ -6,7 +6,7 @@ import org.springframework.http.HttpStatus;
 
 /**
  * 서비스에서 일어나는 예외 상황 목록. 응답의 code 로 내려가 프론트가 문구 대신 코드로 상황을 구분할 수 있다.
- * - 상태 코드: 이 리팩터링 전에 같은 상황에서 내려가던 값을 그대로 쓴다 (동작 변경 없음)
+ * - 상태 코드: 상황에 맞는 값을 쓴다. 예전과 달라진 것은 항목 옆에 예전 값을 적어 둔다
  * - 문구: 기본 문구. 개수·이름처럼 상황마다 달라지는 내용은 BusinessException(code, message) 로 덮어쓴다
  */
 @Getter
@@ -16,6 +16,7 @@ public enum ErrorCode {
     // 공통
     INVALID_INPUT(HttpStatus.BAD_REQUEST, "요청을 처리할 수 없어요. 입력한 내용을 확인해 주세요."),
     INVALID_IMAGE(HttpStatus.BAD_REQUEST, "올릴 수 없는 이미지예요."),
+    // 401이 맞지만, 토큰 재발급 요청이 401을 받으면 프론트 axios 인터셉터가 끝나지 않는 재발급을 기다리며 멈춰서 400으로 둔다
     INVALID_TOKEN(HttpStatus.BAD_REQUEST, "잘못된 토큰이에요."),
     CONCURRENT_UPDATE(HttpStatus.CONFLICT, "다른 멤버가 먼저 수정하거나 정리했어요. 목록을 새로 고친 뒤 다시 시도해 주세요."),
 
@@ -25,9 +26,9 @@ public enum ErrorCode {
     SOCIAL_EMAIL_REQUIRED(HttpStatus.BAD_REQUEST, "이메일 제공에 동의해야 로그인할 수 있어요."),
     SOCIAL_EMAIL_UNVERIFIED(HttpStatus.BAD_REQUEST, "인증된 이메일이 있는 계정으로만 가입할 수 있어요."),
     SOCIAL_LOGIN_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "소셜 로그인을 사용할 수 없는 계정이에요."),
-    EMAIL_ALREADY_REGISTERED(HttpStatus.BAD_REQUEST, "이미 가입된 이메일이에요. 관리자에게 문의해 주세요."),
+    EMAIL_ALREADY_REGISTERED(HttpStatus.CONFLICT, "이미 가입된 이메일이에요. 관리자에게 문의해 주세요."), // 예전 400
     SOCIAL_ACCOUNT_EXISTS(HttpStatus.CONFLICT, "이미 다른 소셜 계정으로 가입된 이메일이에요."),
-    MEMBER_HAS_MANAGED_FRIDGE(HttpStatus.BAD_REQUEST, "관리자인 냉장고가 있어요. 먼저 권한을 넘겨 주세요."),
+    MEMBER_HAS_MANAGED_FRIDGE(HttpStatus.CONFLICT, "관리자인 냉장고가 있어요. 먼저 권한을 넘겨 주세요."), // 예전 400
 
     // 냉장고
     FRIDGE_NOT_FOUND(HttpStatus.NOT_FOUND, "냉장고를 찾을 수 없어요."),
@@ -36,12 +37,12 @@ public enum ErrorCode {
     FRIDGE_MANAGER_ONLY(HttpStatus.FORBIDDEN, "냉장고 관리자만 할 수 있어요."),
     FRIDGE_MANAGER_CANNOT_LEAVE(HttpStatus.FORBIDDEN, "냉장고 관리자는 나갈 수 없어요. 먼저 권한을 넘겨 주세요."),
     FRIDGE_MANAGER_CANNOT_REMOVE_SELF(HttpStatus.BAD_REQUEST, "냉장고 관리자는 자기 자신을 내보낼 수 없어요."),
-    FRIDGE_NAME_DUPLICATED(HttpStatus.BAD_REQUEST, "이미 같은 이름의 냉장고가 있어요."),
+    FRIDGE_NAME_DUPLICATED(HttpStatus.CONFLICT, "이미 같은 이름의 냉장고가 있어요."), // 예전 400
     INVALID_INVITE_CODE(HttpStatus.NOT_FOUND, "유효하지 않은 초대 코드예요."),
 
     // 식품
     FOOD_NOT_FOUND(HttpStatus.NOT_FOUND, "식품을 찾을 수 없어요."),
-    FOOD_NOT_IN_FRIDGE(HttpStatus.BAD_REQUEST, "이 냉장고에 없는 식품이에요."),
+    FOOD_NOT_IN_FRIDGE(HttpStatus.NOT_FOUND, "이 냉장고에 없는 식품이에요."), // 예전 400
     FOOD_NOT_EDITABLE(HttpStatus.FORBIDDEN, "다른 멤버의 비공유 식품은 수정하거나 삭제할 수 없어요."),
     FOOD_FINISH_RESULT_REQUIRED(HttpStatus.BAD_REQUEST, "처리 결과(소비 또는 폐기)를 선택해 주세요."),
 
@@ -59,8 +60,9 @@ public enum ErrorCode {
     // 채팅·공동구매
     CHAT_ROOM_NOT_FOUND(HttpStatus.NOT_FOUND, "채팅방을 찾을 수 없어요."),
     CHAT_PARTICIPANT_NOT_FOUND(HttpStatus.NOT_FOUND, "채팅방 참여자가 아니에요."),
-    CHAT_ROOM_FORBIDDEN(HttpStatus.UNAUTHORIZED, "이 채팅방에 권한이 없어요."),
-    CHAT_INVALID_ACCESS(HttpStatus.BAD_REQUEST, "잘못된 접근이에요."),
+    CHAT_ROOM_FORBIDDEN(HttpStatus.FORBIDDEN, "이 채팅방에 권한이 없어요."), // 예전 401
+    CHAT_INVALID_ACCESS(HttpStatus.FORBIDDEN, "잘못된 접근이에요."), // 예전 400
+    // 409가 맞지만, 프론트 채팅방 참여 창(RoomInfoModal)이 409를 "이미 참여 중"으로 보여 줘서 400으로 둔다
     PURCHASE_CLOSED(HttpStatus.BAD_REQUEST, "모집이 끝난 공동구매예요."),
     PURCHASE_FULL(HttpStatus.BAD_REQUEST, "정원이 다 찼어요."),
     PURCHASE_OWNER_ONLY(HttpStatus.FORBIDDEN, "방장만 공동구매를 완료할 수 있어요."),
