@@ -15,6 +15,9 @@ public enum ErrorCode {
 
     // 공통
     INVALID_INPUT(HttpStatus.BAD_REQUEST, "요청을 처리할 수 없어요. 입력한 내용을 확인해 주세요."),
+    UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "로그인이 필요해요."),
+    ACCESS_DENIED(HttpStatus.FORBIDDEN, "접근 권한이 없어요."),
+    RESOURCE_NOT_FOUND(HttpStatus.NOT_FOUND, "요청한 정보를 찾을 수 없어요."),
     INVALID_IMAGE(HttpStatus.BAD_REQUEST, "올릴 수 없는 이미지예요."),
     INVALID_TOKEN(HttpStatus.UNAUTHORIZED, "로그인 정보가 만료됐어요. 다시 로그인해 주세요."), // 예전 400 (만료·위조 토큰은 500)
     CONCURRENT_UPDATE(HttpStatus.CONFLICT, "다른 멤버가 먼저 수정하거나 정리했어요. 목록을 새로 고친 뒤 다시 시도해 주세요."),
