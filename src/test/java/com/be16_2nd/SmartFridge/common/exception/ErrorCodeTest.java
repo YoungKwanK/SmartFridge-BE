@@ -6,7 +6,7 @@ import org.springframework.http.HttpStatus;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 예전에 어색하던 상태 코드를 바로잡은 항목과, 프론트 때문에 일부러 남겨 둔 항목을 고정한다.
+ * 예전에 어색하던 상태 코드를 바로잡은 항목을 고정한다.
  */
 class ErrorCodeTest {
 
@@ -30,11 +30,15 @@ class ErrorCodeTest {
     }
 
     @Test
-    void 프론트_처리에_맞춰_남겨_둔_상태_코드() {
-        // 재발급 요청이 401이면 인터셉터가 끝나지 않는 재발급을 기다린다
-        assertThat(ErrorCode.INVALID_TOKEN.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-        // 채팅방 참여 창이 409를 "이미 참여 중"으로 보여 준다
-        assertThat(ErrorCode.PURCHASE_CLOSED.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(ErrorCode.PURCHASE_FULL.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+    void 재발급_토큰이_잘못되면_다시_로그인하라는_401이다() {
+        // 프론트 axios 인터셉터가 재발급 요청의 401에서 멈추지 않게 고친 뒤 바꿈 (SmartFridge-FE#79)
+        assertThat(ErrorCode.INVALID_TOKEN.getStatus()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    void 공동구매_모집_마감과_정원_초과는_409다() {
+        // 프론트 참여 창이 409를 "이미 참여 중"으로 보여 주던 분기를 없앤 뒤 바꿈 (SmartFridge-FE#79)
+        assertThat(ErrorCode.PURCHASE_CLOSED.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(ErrorCode.PURCHASE_FULL.getStatus()).isEqualTo(HttpStatus.CONFLICT);
     }
 }
