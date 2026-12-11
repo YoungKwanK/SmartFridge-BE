@@ -65,6 +65,17 @@ class RequestLoggingFilterTest {
     }
 
     @Test
+    void 프로브_경로_livez_readyz는_요청_ID를_붙이지_않는다() throws Exception {
+        for (String uri : List.of("/livez", "/readyz")) {
+            MockHttpServletResponse response = new MockHttpServletResponse();
+
+            requestLoggingFilter.doFilter(new MockHttpServletRequest("GET", uri), response, new MockFilterChain());
+
+            assertThat(response.getHeader(RequestLoggingFilter.REQUEST_ID_HEADER)).as(uri).isNull();
+        }
+    }
+
+    @Test
     void 로그인한_회원_id를_요청_속성과_MDC에_남긴다() throws Exception {
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
                 "f5692e15-6a55-4d77-84fa-3c1bf9071183", "", List.of(new SimpleGrantedAuthority("ROLE_USER"))));
