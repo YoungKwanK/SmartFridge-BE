@@ -35,7 +35,8 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         // 헬스 체크·메트릭 수집은 주기적으로 들어오므로 접근 로그에서 뺀다
-        return request.getRequestURI().startsWith("/actuator");
+        String uri = request.getRequestURI();
+        return uri.startsWith("/actuator") || uri.equals("/livez") || uri.equals("/readyz");
     }
 
     @Override
