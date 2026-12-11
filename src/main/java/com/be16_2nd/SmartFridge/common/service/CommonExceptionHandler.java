@@ -1,15 +1,10 @@
 package com.be16_2nd.SmartFridge.common.service;
 
-import com.be16_2nd.SmartFridge.agent.exception.AgentActionException;
-import com.be16_2nd.SmartFridge.agent.exception.AgentChatException;
-import com.be16_2nd.SmartFridge.common.ai.AiException;
 import com.be16_2nd.SmartFridge.common.dto.CommonDto;
 import com.be16_2nd.SmartFridge.common.dto.CommonErrorDto;
-import com.be16_2nd.SmartFridge.inquiry.exception.InquiryConflictException;
+import com.be16_2nd.SmartFridge.common.exception.BusinessException;
+import com.be16_2nd.SmartFridge.common.exception.ErrorCode;
 import com.be16_2nd.SmartFridge.member.exception.SocialAccountConflictException;
-import com.be16_2nd.SmartFridge.receipt.exception.ReceiptException;
-import com.be16_2nd.SmartFridge.recipe.service.RecipeImportInProgressException;
-import com.be16_2nd.SmartFridge.recipe.source.RecipeSourceException;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.persistence.PersistenceException;
 import lombok.extern.slf4j.Slf4j;
@@ -34,6 +29,17 @@ import java.util.NoSuchElementException;
 @Slf4j
 @ControllerAdvice
 public class CommonExceptionHandler {
+    // 서비스 규칙을 어긴 요청: ErrorCode 의 상태 코드와 코드 이름을 함께 내려준다
+    @ExceptionHandler(BusinessException.class)
+    public ResponseEntity<?> businessException(BusinessException e){
+        if (e.getStatus().is5xxServerError()) {
+            log.error(e.getMessage(), e);
+        } else {
+            log.warn("{}: {}", e.getErrorCode(), e.getMessage());
+        }
+        return new ResponseEntity<>(new CommonErrorDto(e.getStatus().value(), e.getMessage(), e.getErrorCode().name()), e.getStatus());
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<?> illergalException(IllegalArgumentException e){
         log.error(e.getMessage());
@@ -70,12 +76,6 @@ public class CommonExceptionHandler {
     public ResponseEntity<?> authorizationServiceException(AuthorizationServiceException e){
         log.error(e.getMessage());
         return new ResponseEntity<>(new CommonErrorDto(HttpStatus.UNAUTHORIZED.value(), e.getMessage()), HttpStatus.UNAUTHORIZED);
-    }
-
-    @ExceptionHandler(InquiryConflictException.class)
-    public ResponseEntity<?> inquiryConflictException(InquiryConflictException e){
-        log.error(e.getMessage());
-        return new ResponseEntity<>(new CommonErrorDto(HttpStatus.CONFLICT.value(), e.getMessage()), HttpStatus.CONFLICT);
     }
 
     // 같은 이메일이 다른 소셜 계정으로 가입돼 있음: 프론트가 기존 제공자로 이어서 로그인시킬 수 있게 코드와 제공자를 담는다
@@ -124,48 +124,8 @@ public class CommonExceptionHandler {
     }
 
     private ResponseEntity<?> concurrentUpdateConflict() {
-        return new ResponseEntity<>(new CommonErrorDto(HttpStatus.CONFLICT.value(),
-                "다른 멤버가 먼저 수정하거나 정리했어요. 목록을 새로 고친 뒤 다시 시도해 주세요."), HttpStatus.CONFLICT);
-    }
-
-    // AI 호출 실패: 원인에 맞는 상태 코드(502/503)를 예외가 들고 있다
-    @ExceptionHandler(AiException.class)
-    public ResponseEntity<?> aiException(AiException e){
-        log.error(e.getMessage());
-        return new ResponseEntity<>(new CommonErrorDto(e.getStatus().value(), e.getMessage()), e.getStatus());
-    }
-
-    @ExceptionHandler(RecipeSourceException.class)
-    public ResponseEntity<?> recipeSourceException(RecipeSourceException e){
-        log.error(e.getMessage());
-        return new ResponseEntity<>(new CommonErrorDto(HttpStatus.BAD_GATEWAY.value(), e.getMessage()), HttpStatus.BAD_GATEWAY);
-    }
-
-    @ExceptionHandler(RecipeImportInProgressException.class)
-    public ResponseEntity<?> recipeImportInProgressException(RecipeImportInProgressException e){
-        log.error(e.getMessage());
-        return new ResponseEntity<>(new CommonErrorDto(HttpStatus.CONFLICT.value(), e.getMessage()), HttpStatus.CONFLICT);
-    }
-
-    // AI 에이전트 제안을 확인·취소할 수 없는 상태: 이미 처리됨(409), 유효 시간 지남(410)
-    @ExceptionHandler(AgentActionException.class)
-    public ResponseEntity<?> agentActionException(AgentActionException e){
-        log.error(e.getMessage());
-        return new ResponseEntity<>(new CommonErrorDto(e.getStatus().value(), e.getMessage()), e.getStatus());
-    }
-
-    // AI 도우미 채팅을 쓸 수 없는 상태: 하루 사용 횟수 초과(429)
-    @ExceptionHandler(AgentChatException.class)
-    public ResponseEntity<?> agentChatException(AgentChatException e){
-        log.error(e.getMessage());
-        return new ResponseEntity<>(new CommonErrorDto(e.getStatus().value(), e.getMessage()), e.getStatus());
-    }
-
-    // 영수증 인식을 쓸 수 없는 상태: 하루 사용 횟수 초과(429)
-    @ExceptionHandler(ReceiptException.class)
-    public ResponseEntity<?> receiptException(ReceiptException e){
-        log.warn(e.getMessage());
-        return new ResponseEntity<>(new CommonErrorDto(e.getStatus().value(), e.getMessage()), e.getStatus());
+        ErrorCode code = ErrorCode.CONCURRENT_UPDATE;
+        return new ResponseEntity<>(new CommonErrorDto(code.getStatus().value(), code.getMessage(), code.name()), code.getStatus());
     }
 
     static final String INTERNAL_ERROR_MESSAGE = "서버에서 오류가 발생했어요. 잠시 후 다시 시도해 주세요.";
